@@ -24,7 +24,7 @@ const Env = z.object({
   ENS_ROOT: z.string().default("veyra.eth"),
 
   ANTHROPIC_API_KEY: opt,
-  AGENT_MODEL: z.string().default("claude-sonnet-5-5"),
+  AGENT_MODEL: z.string().default("claude-opus-5-5"),
 
   UNICHAIN_RPC_URL: z.string().url().default("https://sepolia.unichain.org"),
   EVM_TREASURY_PRIVATE_KEY: opt,
