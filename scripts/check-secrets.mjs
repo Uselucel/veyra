@@ -11,7 +11,7 @@ const PATTERNS = [
 ];
 
 // A tx hash is also 32 bytes of hex; lines that say so are allowed.
-const ALLOW = /tx[_ ]?hash|transactionHash|blockHash|keccak|topic0|check-secrets/i;
+const ALLOW = /tx[_ ]?hash|transactionHash|blockHash|keccak|topic0/i;
 
 const args = process.argv.slice(2);
 let sources;
@@ -21,7 +21,7 @@ if (args[0] === "--diff") {
   sources = [["diff", diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).join("\n")]];
 } else {
   const files = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean)
-    .filter((f) => !/\.(woff2?|png|jpe?g|svg|ico|lock)$|pnpm-lock\.yaml$/.test(f));
+    .filter((f) => f !== "scripts/check-secrets.mjs" && !/\.(woff2?|png|jpe?g|svg|ico|lock)$|pnpm-lock\.yaml$/.test(f));
   sources = files.map((f) => [f, readFileSync(f, "utf8")]);
 }
 
