@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Veyra</title>
+<meta name="description" content="Settles creator payouts from a signed result. Hedera, ENS, x402.">
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/app.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" class="sr" aria-hidden="true">
+  <symbol id="i-pay" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h16v10H4zM4 11h16M8 15h3"/></symbol>
+  <symbol id="i-wal" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 7a2 2 0 0 1 2-2h11v4M4 7v10a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2zM16 14h1"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 4v3M6 8h12v10H6zM9.5 12.5v1M14.5 12.5v1M3 12v3M21 12v3"/></symbol>
+  <symbol id="i-rule" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></symbol>
+  <symbol id="i-yes" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-no" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M7 7l10 10M17 7L7 17"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-eth" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l6 10-6 3.6L6 12zM12 16.8l6-3.6-6 8.8-6-8.8z"/></symbol>
+</svg>
+
+<section class="gate" id="gate" hidden>
+  <div class="box">
+    <div class="logo"><img src="/assets/brand/lucel-logo-white.svg" alt="Lucel" width="88" height="22"><span class="vt">Veyra</span></div>
+    <h1>Payouts that settle themselves</h1>
+    <p>Veyra reads a signed view count, works out the creator's share in code and pays it on Hedera. The receipt goes on chain.</p>
+    <button class="sso wal" id="connect" type="button"><svg aria-hidden="true"><use href="#i-wal"/></svg>Connect wallet</button>
+    <button class="sso" id="demo" type="button"><svg aria-hidden="true"><use href="#i-eth"/></svg>Look around as enzo.eth</button>
+    <p class="hint" id="gate-hint" role="status"></p>
+    <p class="foot">Testnet only. Open source at <a href="https://github.com/Uselucel/veyra" rel="noopener">github.com/Uselucel/veyra</a>.</p>
+  </div>
+</section>
+
+<div class="app" id="app" hidden>
+  <aside>
+    <div class="mark"><img src="/assets/brand/lucel-logo-white.svg" alt="Lucel" width="76" height="19"><span class="vt">Veyra</span></div>
+    <nav aria-label="Main">
+      <button type="button" data-view="payouts"><svg aria-hidden="true"><use href="#i-pay"/></svg>Payouts</button>
+      <button type="button" data-view="wallets"><svg aria-hidden="true"><use href="#i-wal"/></svg>Wallets</button>
+      <button type="button" data-view="agent"><svg aria-hidden="true"><use href="#i-bot"/></svg>Agent</button>
+      <button type="button" data-view="rules"><svg aria-hidden="true"><use href="#i-rule"/></svg>Rules</button>
+    </nav>
+    <div class="acct">
+      <div class="who2"><span class="av" id="who-av"></span><span><b id="who-name"></b><span class="s" id="who-sub"></span></span></div>
+      <div class="net2">Network <b id="net"></b></div>
+    </div>
+    <button class="btn ghost sm" id="leave" type="button">Leave</button>
+  </aside>
+
+  <main>
+    <section data-screen="payouts" hidden>
+      <div class="ph"><div><h1>Payouts</h1><p class="sub">Every payout comes from a signed result. Code does the maths; the agent only picks the route.</p></div></div>
+      <div class="agent" id="agent-bar"><span class="orb" aria-hidden="true"></span><span><b>settler.veyra.eth</b><span class="t" id="agent-line">Ready.</span></span><span class="r" id="agent-model"></span></div>
+      <div class="tabs" role="tablist" aria-label="Payouts">
+        <button class="tab" role="tab" data-tab="active">Active <i id="n-active">0</i></button>
+        <button class="tab" role="tab" data-tab="open">Open <i id="n-open">0</i></button>
+        <button class="tab" role="tab" data-tab="pending">Pending <i id="n-pending">0</i></button>
+        <button class="tab" role="tab" data-tab="completed">Completed <i id="n-completed">0</i></button>
+      </div>
+      <div class="g2">
+        <div class="col"><div class="card" id="list" role="tabpanel"></div></div>
+        <div class="col">
+          <div class="card">
+            <div class="ch"><h2>Refused and ignored</h2></div>
+            <div id="refusals"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section data-screen="wallets" hidden>
+      <div class="ph"><div><h1>Wallets</h1><p class="sub">The treasury the float leaves from, and the agent's own account that pays for reads.</p></div></div>
+      <div class="wsw" role="group" aria-label="Show balance as">
+        <button type="button" data-unit="fiat" aria-pressed="true">Dollars</button>
+        <button type="button" data-unit="crypto" aria-pressed="false">USDC</button>
+      </div>
+      <div class="bal"><span class="k">Treasury balance</span><div class="v" id="bal"></div><div class="s" id="bal-sub"></div></div>
+      <div class="g2">
+        <div class="col"><div class="card"><div class="ch"><h2>Recent payouts</h2></div><div id="activity"></div></div></div>
+        <div class="col"><div class="card"><div class="ch"><h2>Accounts</h2></div><div id="accounts"></div></div></div>
+      </div>
+    </section>
+
+    <section data-screen="agent" hidden>
+      <div class="ph"><div><h1>Agent</h1><p class="sub">Who the agent is, read live from ENS on every load.</p></div></div>
+      <div class="g2">
+        <div class="col"><div class="card"><div class="ch"><h2>Identity</h2></div><div id="identity"></div></div></div>
+        <div class="col"><div class="card"><div class="ch"><h2>How it decides</h2></div><div id="decides"></div></div></div>
+      </div>
+    </section>
+
+    <section data-screen="rules" hidden>
+      <div class="ph"><div><h1>Rules</h1><p class="sub">What the agent is allowed to do. The contract enforces these, not the prompt.</p></div></div>
+      <div class="role"><svg aria-hidden="true"><use href="#i-rule"/></svg><span><b>settler.veyra.eth</b><span id="role-line"> holds one role: settle.</span></span></div>
+      <div class="caps" id="caps"></div>
+      <div class="g2">
+        <div class="col"><div class="card"><div class="ch"><h2>Allowed</h2></div><div id="allowed"></div></div></div>
+        <div class="col"><div class="card"><div class="ch"><h2>Never</h2></div><div id="never"></div></div></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="mbox" role="dialog" aria-modal="true" aria-labelledby="m-label">
+    <button class="mx" type="button" id="m-close" aria-label="Close"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+    <div class="mhead"><span class="mlbl" id="m-label"></span><span class="mok" id="m-badge" hidden></span></div>
+    <div id="m-body"></div>
+  </div>
+</div>
+</body>
+</html>
