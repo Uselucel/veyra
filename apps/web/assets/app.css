@@ -171,3 +171,6 @@ a.chip:hover{background:rgba(255,255,255,.06);color:var(--fg)}
 
 @media(max-width:1040px){.g2{grid-template-columns:1fr}.caps{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}nav{flex-direction:row;flex-wrap:wrap}.acct{display:none}main{padding:18px 16px 60px}.caps{grid-template-columns:1fr}.ph{flex-wrap:wrap}}
+.bal+.g2,.caps+.g2{margin-top:16px}
+#leave{margin-top:8px}
+@media(max-width:760px){#leave{margin:0 0 0 auto}}
