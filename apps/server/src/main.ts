@@ -22,10 +22,17 @@ const stopLimit = rateLimit(20, 10 * 60_000);
 
 const agent = new Hono();
 
-agent.get("/health", async (c) => c.json({ ok: true, db: await dbOk(), hedera: Boolean(chain.hedera), revision: process.env.REVISION ?? "dev" }));
+const revision = process.env.REVISION ?? (existsSync("REVISION") ? readFileSync("REVISION", "utf8").trim() : "dev");
+agent.get("/health", async (c) => c.json({ ok: true, db: await dbOk(), hedera: Boolean(chain.hedera), revision }));
+
+let ident: { at: number; value: Promise<Record<string, unknown>> } | null = null;
+const identity = () => {
+  if (!ident || Date.now() - ident.at > 60_000) ident = { at: Date.now(), value: chain.identity().catch(() => ({})) };
+  return ident.value;
+};
 
 agent.get("/state", async (c) => {
-  const id = await chain.identity().catch(() => ({}));
+  const id = await identity();
   const L = chain.limits;
   const payouts = pool
     ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts order by created_at desc limit 30").catch(() => [])
