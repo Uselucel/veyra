@@ -1,0 +1,16 @@
+{
+  "name": "@veyra/x402",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.90.1",
+    "@veyra/core": "workspace:*",
+    "@x402/core": "^2.33.0",
+    "@x402/fetch": "^2.33.0",
+    "@x402/hedera": "^2.33.0"
+  }
+}

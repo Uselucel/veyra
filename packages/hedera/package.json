@@ -1,0 +1,14 @@
+{
+  "name": "@veyra/hedera",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.90.1",
+    "@veyra/core": "workspace:*",
+    "viem": "^2.58.8"
+  }
+}
