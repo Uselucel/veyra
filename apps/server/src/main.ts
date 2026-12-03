@@ -10,6 +10,7 @@ import { securityHeaders, rateLimit } from "./security";
 import { dbOk, q, pool } from "./db";
 import { FIXTURES, startRun, subscribe, stopPayout, releaseDue, serialize } from "./runs";
 import * as chain from "./chain";
+import { verifiedResultJsonSchema } from "@veyra/core";
 
 const PUBLIC = join(process.cwd(), "public");
 const app = new Hono();
@@ -105,6 +106,8 @@ app.route("/agent", agent);
 
 const html = () => (existsSync(join(PUBLIC, "index.html")) ? readFileSync(join(PUBLIC, "index.html"), "utf8") : "<!doctype html><title>Veyra</title>");
 app.use("/assets/*", serveStatic({ root: "./public", onFound: (_p, c) => { c.header("Cache-Control", "public, max-age=3600"); } }));
+const schemaJson = JSON.stringify(verifiedResultJsonSchema(), null, 2);
+app.get("/schema/verified-result/v1.json", (c) => { c.header("Cache-Control", "public, max-age=300"); return c.body(schemaJson, 200, { "content-type": "application/schema+json" }); });
 app.get("/favicon.ico", (c) => c.body(null, 204));
 app.get("/robots.txt", (c) => c.text("User-agent: *\nAllow: /\n"));
 app.get("/", (c) => { c.header("Cache-Control", "no-store"); return c.html(html()); });
