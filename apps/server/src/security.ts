@@ -10,7 +10,8 @@ export const securityHeaders: MiddlewareHandler = async (c, next) => {
       "default-src 'self'",
       "script-src 'self'",
       "style-src 'self'",
-      "img-src 'self' data:",
+      // Creator avatars come from Lucel's own avatar endpoint, the same art as lucel.co.
+      "img-src 'self' data: https://lucel.co",
       "font-src 'self'",
       "connect-src 'self'",
       "frame-ancestors 'none'",

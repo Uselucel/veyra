@@ -27,8 +27,20 @@ const revision = process.env.REVISION ?? (existsSync("REVISION") ? readFileSync(
 agent.get("/health", async (c) => c.json({ ok: true, db: await dbOk(), hedera: Boolean(chain.hedera), revision }));
 
 let ident: { at: number; value: Promise<Record<string, unknown>> } | null = null;
+const creatorAccounts = async () => {
+  const out: Record<string, string | null> = {};
+  for (const f of Object.values(FIXTURES)) {
+    out[f.creator] = await chain.creatorAccount(f.creator).catch(() => null);
+  }
+  return out;
+};
 const identity = () => {
-  if (!ident || Date.now() - ident.at > 60_000) ident = { at: Date.now(), value: chain.identity().catch(() => ({})) };
+  if (!ident || Date.now() - ident.at > 60_000) {
+    ident = {
+      at: Date.now(),
+      value: Promise.all([chain.identity().catch(() => ({})), creatorAccounts().catch(() => ({}))]).then(([id, creators]) => ({ ...id, creators })),
+    };
+  }
   return ident.value;
 };
 

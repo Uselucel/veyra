@@ -13,8 +13,19 @@ const store = pgStore(env.RECEIPTS_TOPIC_ID);
 const decide = env.ANTHROPIC_API_KEY ? withFallback(makeModelDecider(env.ANTHROPIC_API_KEY, env.AGENT_MODEL)) : ruleDecider;
 
 // The browser names a fixture; it can never submit a result (PRD 8).
-export const FIXTURES: Record<string, { campaignId: string; creator: string; label: string }> = {
-  enzo: { campaignId: "cmp_demo_001", creator: "enzo.eth", label: "ETHGlobal post" },
+// `post` is display only: what the tracked post says and its public likes and reposts. The view count
+// that gets paid always comes from the signed result.
+export type FixturePost = { platform: "x"; account: string; handle: string; date: string; text: string; url: string; likes: number; reposts: number };
+export const FIXTURES: Record<string, { campaignId: string; creator: string; label: string; post: FixturePost }> = {
+  enzo: {
+    campaignId: "cmp_demo_001",
+    creator: "enzo.eth",
+    label: "ETHGlobal post",
+    post: {
+      platform: "x", account: "ETHGlobal", handle: "@ETHGlobal", date: "7 Nov", text: "THE RESULTS ARE IN. 1,402 hackers.",
+      url: "https://x.com/ETHGlobal/status/2119051995428577790", likes: 352, reposts: 38,
+    },
+  },
 };
 
 const newId = () => `run_${randomBytes(6).toString("hex")}`;

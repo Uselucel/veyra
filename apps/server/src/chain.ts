@@ -60,6 +60,12 @@ export async function resolveCreator(result: VerifiedResult) {
   return { account, options, notes: profile.notes, profile };
 }
 
+// The Hedera account a creator's own ENS name points at, for display. Payouts resolve it again themselves.
+export async function creatorAccount(name: string): Promise<string | null> {
+  const profile = await readPayoutProfile(ens, name, chainId);
+  return profile.hederaEvm ? ((await accountForEvm(net, profile.hederaEvm)) ?? null) : null;
+}
+
 export async function associated(account: string) {
   return isAssociated(net, account, env.PAYOUT_TOKEN_ID);
 }
