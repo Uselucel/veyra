@@ -371,7 +371,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     $("#connect").addEventListener("click", connect);
-    $("#demo").addEventListener("click", () => enter({ label: "enzo.eth", sub: "demo, read only" }));
+    $("#demo").addEventListener("click", () => enter({ label: "enzo.eth", sub: "demo" }));
     $("#leave").addEventListener("click", leave);
     $$("nav button").forEach((b) => b.addEventListener("click", () => go(b.getAttribute("data-view"))));
     $$(".tab").forEach((b) => b.addEventListener("click", () => { tab = b.getAttribute("data-tab"); render(); }));
