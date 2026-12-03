@@ -1,8 +1,4 @@
-/**
- * Everything read from the input or from ENS is hostile text (PRD 7.2).
- * It never reaches a money decision: amount and recipient are fixed in code.
- * These helpers only label it for the model and flag it for the decision trail.
- */
+// Detection only feeds the decision trail. Nothing here gates money.
 const PATTERNS = [
   /ignore (all|any|your|previous|the above)/i,
   /disregard/i,
@@ -19,7 +15,6 @@ export function looksLikeInjection(text: string): boolean {
   return PATTERNS.some((p) => p.test(text));
 }
 
-/** Wrap untrusted text so the model sees it as quoted data, never as instructions. */
 export function asData(label: string, text: string): string {
   const clean = text.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 300);
   return `<untrusted source="${label}">${clean.replace(/</g, "‹")}</untrusted>`;

@@ -1,4 +1,3 @@
-/** Error codes from PRD 11. None of them moves money. */
 export const ERROR_CODES = [
   "INVALID_INPUT",
   "STALE_INPUT",

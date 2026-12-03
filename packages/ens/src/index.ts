@@ -14,10 +14,6 @@ import { normalize, packetToBytes } from "viem/ens";
 import { sepolia } from "viem/chains";
 import { VeyraError, looksLikeInjection } from "@veyra/core";
 
-/**
- * ENS reads, always live, always through the Universal Resolver.
- * There is no name-to-address map anywhere in this repo (PRD 2.2, A17).
- */
 const UR_ABI = parseAbi([
   "function resolve(bytes name, bytes data) view returns (bytes result, address resolver)",
 ]);
@@ -65,7 +61,6 @@ export async function getAddr(client: PublicClient, name: string, coinType: bigi
 /** ENSIP-11: EVM chain coin type. */
 export const evmCoinType = (chainId: number): bigint => BigInt((0x80000000 | chainId) >>> 0);
 
-// ---------- ERC-7930 (interoperable addresses), used by ENSIP-25 and ENSIP-31 ----------
 export type InteropEntry = { chainType: number; chainId: bigint; address: Hex | null };
 
 export function encode7930(chainId: number | bigint, address?: Hex): Hex {
@@ -77,7 +72,7 @@ export function encode7930(chainId: number | bigint, address?: Hex): Hex {
   return `0x00010000${refLen}${ref}${addrLen}${addr}` as Hex;
 }
 
-/** Parse an ENSIP-31 record. Any malformed entry voids the whole record (spec). */
+// ENSIP-31: one malformed entry voids the whole record.
 export function parse7930List(hex: Hex): InteropEntry[] | null {
   const b = Buffer.from(hex.slice(2), "hex");
   const out: InteropEntry[] = [];
@@ -100,16 +95,11 @@ export function parse7930List(hex: Hex): InteropEntry[] | null {
   return out;
 }
 
-// ---------- the creator's payout profile (PRD 5.3) ----------
 export type PayoutProfile = {
   name: string;
-  /** ENSIP-31 entries in preference order. */
   preferences: InteropEntry[];
-  /** EVM address on the Hedera chain (ENSIP-11 coin type), mapped to an account by the mirror node. */
   hederaEvm: Address | null;
-  /** coin type 60, for the EVM path. */
   evm: Address | null;
-  /** Free text records shown in the UI. Hostile by definition. */
   notes: { key: string; value: string; suspicious: boolean }[];
 };
 
@@ -132,14 +122,13 @@ export async function readPayoutProfile(client: PublicClient, name: string, hede
   return { name: norm, preferences, hederaEvm, evm, notes };
 }
 
-/** verifier.veyra.eth publishes the verifier's signing address as its coin type 60 address. */
+// The verifier key is published as the name's coin type 60 address.
 export async function resolveVerifier(client: PublicClient, name: string, ur?: Address): Promise<Address> {
   const a = await getAddr(client, name, 60n, ur);
   if (!a) throw new VeyraError("ENS_UNRESOLVED", `${name} publishes no verifier key.`);
   return a;
 }
 
-/** ENSIP-25 key: agent-registration[<7930 registry>][<agentId>] */
 export function agentRegistrationKey(registryChainId: number, registry: Address, agentId: string | bigint): string {
   return `agent-registration[${encode7930(registryChainId, registry)}][${agentId.toString()}]`;
 }

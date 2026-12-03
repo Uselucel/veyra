@@ -6,14 +6,13 @@ import { q, pool } from "./db";
 import { pgStore } from "./store";
 import * as chain from "./chain";
 
-/** In-memory fan-out of steps to SSE listeners; the run itself is stored in Postgres. */
 type Live = { steps: Step[]; done: RunOutcome | null; listeners: Set<(e: { type: string; data: unknown }) => void> };
 const live = new Map<string, Live>();
 
 const store = pgStore(env.RECEIPTS_TOPIC_ID);
 const decide = env.ANTHROPIC_API_KEY ? withFallback(makeModelDecider(env.ANTHROPIC_API_KEY, env.AGENT_MODEL)) : ruleDecider;
 
-/** The public demo runs fixed fixtures only (PRD 8). The browser picks one by name, never sends a result. */
+// The browser names a fixture; it can never submit a result (PRD 8).
 export const FIXTURES: Record<string, { campaignId: string; creator: string; label: string }> = {
   enzo: { campaignId: "cmp_demo_001", creator: "enzo.eth", label: "ETHGlobal post" },
 };
@@ -88,14 +87,12 @@ export function serialize(o: unknown): unknown {
   return JSON.parse(JSON.stringify(o, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 }
 
-/** Stop a queued payout inside its review window. */
 export async function stopPayout(key: string): Promise<boolean> {
   const r = await q("update payouts set status='stopped', stopped_at=now() where idempotency_key=$1 and status='queued' and release_at > now() returning run_id", [key]);
   if (r.length) await store.decision(String((r[0] as { run_id: string }).run_id), "stopped", "The creator stopped this payout in the review window. Nothing was sent.", { key });
   return r.length === 1;
 }
 
-/** Silence releases: queued payouts past their window are paid, through the same guard. */
 export async function releaseDue(): Promise<void> {
   if (!pool) return;
   const due = await q<{ idempotency_key: string; run_id: string; result: VerifiedResult; recipient: string; route: "direct" }>(

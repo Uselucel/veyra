@@ -1,6 +1,4 @@
--- Veyra's own store (PRD 4.1, addendum 5). No link to Lucel's database:
--- Lucel's campaign id is an opaque string, nothing more.
--- Portable to PostgreSQL 10: no extensions, ids come from the app.
+-- Runs on PostgreSQL 10: no extensions, ids come from the app.
 
 create table runs (
   id               text primary key,
@@ -20,7 +18,7 @@ create table runs (
 create index runs_created_idx on runs (created_at desc);
 create index runs_key_idx on runs (idempotency_key);
 
--- One row per idempotency key: the store, not the agent loop, makes a second payment impossible.
+-- The primary key is what makes a second payment impossible.
 create table payouts (
   idempotency_key  text primary key,
   run_id           text not null references runs(id),
@@ -47,7 +45,6 @@ create table payouts (
 create index payouts_status_idx on payouts (status, release_at);
 create index payouts_paid_idx on payouts (paid_at);
 
--- Every decision, mirrored from the HCS trail.
 create table decisions (
   id          bigserial primary key,
   run_id      text not null references runs(id),
@@ -59,7 +56,6 @@ create table decisions (
 );
 create index decisions_run_idx on decisions (run_id, id);
 
--- x402 reads the agent paid for, for the separate read ceiling.
 create table reads (
   id            bigserial primary key,
   run_id        text references runs(id),

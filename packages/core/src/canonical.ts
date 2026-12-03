@@ -1,8 +1,4 @@
-/**
- * Canonical form for signing: keys sorted at every level, no whitespace,
- * numbers as JSON numbers, the signature field left out. Same idea as RFC 8785
- * for the subset of JSON the schema allows (strings, safe integers, objects).
- */
+// RFC 8785 restricted to what the schema allows: strings, safe integers, objects.
 export function canonicalize(value: unknown): string {
   if (value === null || typeof value === "boolean") return JSON.stringify(value);
   if (typeof value === "number") {

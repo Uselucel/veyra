@@ -14,12 +14,6 @@ import {
   type VerifiedResult,
 } from "@veyra/core";
 
-/**
- * The settle loop (PRD 7). Code owns every number and every address.
- * The model is asked one thing: which of the routes code built to take,
- * and why. It never sees a tool that takes an amount or a recipient.
- */
-
 export type Route = "direct" | "saucerswap" | "uniswap";
 export type RouteOption = { route: Route; summary: string; quote?: { slippageBps: number; feeMinor?: bigint } };
 
@@ -42,7 +36,7 @@ export type PayoutRow = {
 export type Store = {
   findPayout(key: string): Promise<PayoutRow | null>;
   paidSince(since: Date): Promise<bigint>;
-  /** Insert the payout row. Must fail (return false) if the key exists: the store enforces idempotency. */
+  // Must return false when the key exists. This, not the loop, is what prevents a second payment.
   reserve(row: PayoutRow & { result: VerifiedResult; tokenId: string }): Promise<boolean>;
   update(key: string, patch: Partial<PayoutRow>): Promise<void>;
   decision(runId: string, kind: string, summary: string, detail: Record<string, unknown>, hcsSeq?: number | null): Promise<void>;
@@ -55,15 +49,12 @@ export type Deps = {
   limits: Limits;
   tokenId: string;
   store: Store;
-  /** x402: returns the body and what was paid for it. */
   fetchResult(runId: string): Promise<{ body: unknown; url: string; paidMinor: bigint; tx: string | null }>;
   verifierAddress(): Promise<`0x${string}`>;
-  /** ENS -> Hedera account id, plus hostile notes and the route options code can offer. */
   resolveCreator(result: VerifiedResult): Promise<{ account: string; options: RouteOption[]; notes: { key: string; value: string; suspicious: boolean }[] }>;
   isAssociated(account: string): Promise<boolean>;
-  /** Money tool. Re-runs the guard itself before signing. */
+  // Implementations must await recheck() before signing.
   pay(args: { route: Route; to: string; amountMinor: bigint; memo: string; recheck: () => Promise<void> }): Promise<{ transferTx: string; swapTx?: string | null }>;
-  /** HCS decision trail and receipts. Returns the sequence number or null if not configured. */
   hcs(message: Record<string, unknown>): Promise<number | null>;
   decide(ctx: DecideContext): Promise<{ route: Route; reason: string; by: string }>;
   emit(step: Step): void;
@@ -97,13 +88,11 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
   };
 
   try {
-    // 1. Pay for the result over x402 and fetch it.
     step("fetch", "Bought the result", "Asking Lucel for the signed result", "on");
     const fetched = await deps.fetchResult(runId);
     await deps.store.read(runId, fetched.url, fetched.paidMinor, fetched.tx);
     step("fetch", "Bought the result", fetched.paidMinor > 0n ? `Paid ${formatMinor(fetched.paidMinor)} USDC over x402` : "Endpoint asked for no payment");
 
-    // 2. Signature and age, before anything else reads the body.
     current = "verify";
     step("verify", "Checked the signature", "Against the key on the verifier's name", "on");
     const verifier = await deps.verifierAddress();
@@ -111,7 +100,6 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
     assertFresh(result, deps.now(), deps.limits.replayWindowSec);
     step("verify", "Checked the signature", `Signed by ${result.verifier}, ${result.verifiedViews.toLocaleString("en-US")} views`);
 
-    // 3. Idempotency: a second run returns the first receipt.
     const key = idempotencyKey(result);
     const prior = await deps.store.findPayout(key);
     if (prior && prior.status !== "failed") {
@@ -120,12 +108,10 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
       return { status: "replayed", payout: prior };
     }
 
-    // 4. The share, in code.
     current = "share";
     const amount = computeShare(result);
     step("share", "Worked out the share", `${result.verifiedViews.toLocaleString("en-US")} views, $${formatMinor(BigInt(result.rate.amountMinor))} CPM, ${result.creatorShareBps / 100}% to the creator = ${formatMinor(amount)} USDC`);
 
-    // 5. The creator's own records, live.
     current = "ens";
     step("ens", "Read the payout profile", `From ${result.creator.ens}`, "on");
     const creator = await deps.resolveCreator(result);
@@ -137,7 +123,6 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
     }
     step("ens", "Read the payout profile", `${result.creator.ens} resolves to ${creator.account}${suspicious.length ? ". Ignored an instruction found in a record" : ""}`);
 
-    // 6. The decision: route. The only thing the model chooses.
     current = "route";
     step("route", "Chose the route", "Weighing the options", "on");
     const choice = await deps.decide({
@@ -152,7 +137,6 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
     await trail("route", choice.reason, { route: choice.route, by: choice.by });
     step("route", "Chose the route", choice.reason);
 
-    // 7. The guard.
     current = "guard";
     const paidToday = await deps.store.paidSince(dayStart(deps.now()));
     const guardInput = { result, amountMinor: amount, recipient: creator.account, resolvedRecipient: creator.account, paidTodayMinor: paidToday, limits: deps.limits };
@@ -177,7 +161,6 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
   }
 }
 
-/** Shared by a fresh run and by the release of a queued payout. */
 export async function execute(a: {
   deps: Deps;
   runId: string;
@@ -222,7 +205,7 @@ export async function execute(a: {
   }
   a.step("pay", "Paid", `${formatMinor(amount)} USDC to ${account}`);
 
-  // Receipt before success (PRD 8).
+  // The receipt is written before the run reports success (PRD 8).
   a.step("receipt", "Filed the receipt", "Writing to Hedera", "on");
   const seq = await a.trail("paid", `Paid ${formatMinor(amount)} USDC to ${result.creator.ens}.`, {
     campaign: result.campaignId,

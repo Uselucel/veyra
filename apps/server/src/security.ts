@@ -1,6 +1,5 @@
 import type { MiddlewareHandler } from "hono";
 
-/** Same posture as Lucel: HSTS, strict CSP, no framing, no sniffing. */
 export const securityHeaders: MiddlewareHandler = async (c, next) => {
   await next();
   const h = c.res.headers;
@@ -28,7 +27,6 @@ export const securityHeaders: MiddlewareHandler = async (c, next) => {
   h.set("Cross-Origin-Opener-Policy", "same-origin");
 };
 
-/** Small fixed-window limiter per visitor hash. Enough for a public demo. */
 export function rateLimit(limit: number, windowMs: number) {
   const hits = new Map<string, { n: number; reset: number }>();
   return (key: string): boolean => {

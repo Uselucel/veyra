@@ -20,7 +20,6 @@ const visitor = (c: { req: { header(n: string): string | undefined } }) =>
 const runLimit = rateLimit(5, 10 * 60_000);
 const stopLimit = rateLimit(20, 10 * 60_000);
 
-// ---------- the agent service, on a path behind the same host ----------
 const agent = new Hono();
 
 agent.get("/health", async (c) => c.json({ ok: true, db: await dbOk(), hedera: Boolean(chain.hedera), revision: process.env.REVISION ?? "dev" }));
@@ -97,7 +96,6 @@ agent.get("/runs/:id", async (c) => {
 
 app.route("/agent", agent);
 
-// ---------- the app ----------
 const html = () => (existsSync(join(PUBLIC, "index.html")) ? readFileSync(join(PUBLIC, "index.html"), "utf8") : "<!doctype html><title>Veyra</title>");
 app.use("/assets/*", serveStatic({ root: "./public", onFound: (_p, c) => { c.header("Cache-Control", "public, max-age=3600"); } }));
 app.get("/favicon.ico", (c) => c.body(null, 204));

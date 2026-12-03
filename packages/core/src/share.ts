@@ -1,11 +1,7 @@
 import type { VerifiedResult } from "./schema";
 import { VeyraError } from "./errors";
 
-/**
- * compute_share, PRD 7.1. Integer maths in minor units (6 decimals).
- * gross = views * cpm / 1000, creator = gross * bps / 10000, both floored.
- * Flooring means the creator is never paid a fraction the brand did not fund.
- */
+// Both divisions floor, so the payout never exceeds what the brand funded.
 export function computeShare(result: Pick<VerifiedResult, "verifiedViews" | "rate" | "creatorShareBps">): bigint {
   const views = BigInt(result.verifiedViews);
   const cpm = BigInt(result.rate.amountMinor);
@@ -15,7 +11,6 @@ export function computeShare(result: Pick<VerifiedResult, "verifiedViews" | "rat
   return (gross * bps) / 10_000n;
 }
 
-/** 65677500n -> "65.6775"; display rounding happens in the UI only. */
 export function formatMinor(minor: bigint, decimals = 6): string {
   const neg = minor < 0n;
   const abs = neg ? -minor : minor;

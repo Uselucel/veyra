@@ -21,7 +21,6 @@ export const HASHSCAN: Record<HederaNetwork, string> = {
   testnet: "https://hashscan.io/testnet",
   mainnet: "https://hashscan.io/mainnet",
 };
-/** Hedera EVM chain ids, used for ENSIP-9/11 coin types and ERC-7930 entries. */
 export const HEDERA_CHAIN_ID: Record<HederaNetwork, number> = { testnet: 296, mainnet: 295 };
 
 export function parseKey(raw: string): PrivateKey {
@@ -38,7 +37,6 @@ export function makeClient(network: HederaNetwork, operatorId: string, operatorK
   return client;
 }
 
-/** Long-zero EVM address of an entity id: 0.0.429274 -> 0x...068cda */
 export function entityToEvm(id: string): `0x${string}` {
   const [shard, realm, num] = id.split(".").map((x) => BigInt(x));
   if (shard === undefined || realm === undefined || num === undefined) throw new Error(`bad entity id ${id}`);
@@ -48,7 +46,6 @@ export function entityToEvm(id: string): `0x${string}` {
 
 type MirrorAccount = { account: string; evm_address: string | null; key?: { _type: string; key: string } };
 
-/** Resolve an EVM address (alias or long-zero) to its Hedera account id via the mirror node. */
 export async function accountForEvm(network: HederaNetwork, evm: string): Promise<string | null> {
   const res = await fetch(`${MIRROR[network]}/api/v1/accounts/${evm.toLowerCase()}`, { signal: AbortSignal.timeout(10_000) });
   if (res.status === 404) return null;
@@ -64,13 +61,12 @@ export async function evmForAccount(network: HederaNetwork, id: string): Promise
   return j.evm_address ?? null;
 }
 
-/** TOKEN_NOT_ASSOCIATED check before any transfer, from the mirror node. */
 export async function isAssociated(network: HederaNetwork, accountId: string, tokenId: string): Promise<boolean> {
   const res = await fetch(`${MIRROR[network]}/api/v1/accounts/${accountId}/tokens?token.id=${tokenId}`, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) return false;
   const j = (await res.json()) as { tokens: { token_id: string }[] };
   if (j.tokens.some((t) => t.token_id === tokenId)) return true;
-  // Accounts with automatic association slots left can still receive.
+  // -1 means unlimited automatic associations, so the transfer associates on arrival.
   const acc = await fetch(`${MIRROR[network]}/api/v1/accounts/${accountId}`, { signal: AbortSignal.timeout(10_000) });
   if (!acc.ok) return false;
   const a = (await acc.json()) as { max_automatic_token_associations?: number };
@@ -87,10 +83,6 @@ export async function tokenBalance(network: HederaNetwork, accountId: string, to
 
 export type TransferResult = { transactionId: string; status: string; consensusAt?: string };
 
-/**
- * hedera_transfer: an HTS transfer from the treasury to the recipient.
- * Called only after checkPayment() passed with values the code computed.
- */
 export async function htsTransfer(args: {
   client: Client;
   tokenId: string;
@@ -129,7 +121,6 @@ export async function createTopic(client: Client, memo: string, submitKey?: stri
   return r.topicId.toString();
 }
 
-/** hcs_write: one decision or receipt per message. Returns the sequence number. */
 export async function hcsWrite(client: Client, topicId: string, message: Record<string, unknown>, submitKey?: string): Promise<{ sequence: number; transactionId: string }> {
   const body = JSON.stringify(message);
   if (body.length > 1024) throw new Error("HCS message over 1 KB; trim it");

@@ -7,10 +7,6 @@ import { createReader } from "@veyra/x402";
 import type { RouteOption } from "@veyra/agent";
 import { env, names } from "./env";
 
-/**
- * Live connections, built from host env only. Each one reports itself as
- * "not set up" instead of pretending, so the site tells the truth on day one.
- */
 export const ens = makeEnsClient({ rpcUrl: env.SEPOLIA_RPC_URL });
 const net = env.HEDERA_NETWORK;
 const chainId = HEDERA_CHAIN_ID[net];
@@ -81,7 +77,6 @@ export async function hcs(message: Record<string, unknown>): Promise<number | nu
   return r.sequence;
 }
 
-/** Everything the Agent and Rules screens show about identity, resolved live. */
 export async function identity() {
   const out: Record<string, unknown> = { names, network: net };
   const safe = async <T>(p: Promise<T>) => p.catch(() => null);

@@ -5,22 +5,14 @@ import { ExactHederaScheme } from "@x402/hedera/exact/client";
 import { PrivateKey } from "@hiero-ledger/sdk";
 import { VeyraError } from "@veyra/core";
 
-/**
- * pay_and_fetch_result (PRD 4.1, 7.1). There is no API key anywhere in Veyra.
- * Request -> 402 with a price -> the agent pays USDC from its own Hedera account
- * inside the retry -> the signed result comes back.
- */
 export type ReadBudget = {
-  /** Per read ceiling, minor units of the asset. */
   perReadMinor: bigint;
-  /** What is left of today's read ceiling. */
   remainingTodayMinor: bigint;
 };
 
 export type PaidRead = {
   body: unknown;
   status: number;
-  /** null when the endpoint did not ask for payment. */
   payment: { amountMinor: bigint; transaction: string; network: string; payer?: string } | null;
 };
 
@@ -28,7 +20,6 @@ export type X402Config = {
   accountId: string;
   privateKey: string;
   network: "hedera:testnet" | "hedera:mainnet";
-  /** The only asset the agent will pay reads in (testnet USDC is 0.0.429274). */
   asset: string;
   fetchImpl?: typeof fetch;
 };

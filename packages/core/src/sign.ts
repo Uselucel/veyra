@@ -4,17 +4,13 @@ import { signingPayload } from "./canonical";
 import { VerifiedResultSchema, type UnsignedResult, type VerifiedResult } from "./schema";
 import { VeyraError } from "./errors";
 
-/** Lucel's side: sign a result with the verifier key (EIP-191 over the canonical form). */
+// EIP-191 personal_sign over the canonical form.
 export async function signResult(privateKey: Hex, unsigned: UnsignedResult): Promise<VerifiedResult> {
   const account = privateKeyToAccount(privateKey);
   const signature = await account.signMessage({ message: signingPayload(unsigned as Record<string, unknown>) });
   return { ...unsigned, signature };
 }
 
-/**
- * Veyra's side: parse strictly, then check the signature against the verifier
- * address resolved from `verifier.veyra.eth`. Throws INVALID_INPUT on anything off.
- */
 export async function verifyResult(input: unknown, verifierAddress: Address): Promise<VerifiedResult> {
   const parsed = VerifiedResultSchema.safeParse(input);
   if (!parsed.success) {

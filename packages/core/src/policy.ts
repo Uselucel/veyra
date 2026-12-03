@@ -2,23 +2,12 @@ import { VeyraError } from "./errors";
 import { computeShare } from "./share";
 import type { VerifiedResult } from "./schema";
 
-/**
- * The policy guard (PRD 7.2, 8). Plain code outside the model.
- * Every money tool calls checkPayment() again right before it signs anything,
- * with values it recomputes itself, never values the model passed in.
- */
 export type Limits = {
-  /** Per payout ceiling in minor units. Above it the payout waits in the review window. */
   perPayoutMinor: bigint;
-  /** Daily ceiling in minor units, WAT day. Above it: OVER_LIMIT. */
   perDayMinor: bigint;
-  /** Maximum slippage in basis points for a swap. */
   maxSlippageBps: number;
-  /** Seconds a signed result stays usable. */
   replayWindowSec: number;
-  /** Review window for payouts above the per payout ceiling, seconds. */
   reviewWindowSec: number;
-  /** x402 read ceilings, minor units. */
   perReadMinor: bigint;
   readsPerDayMinor: bigint;
 };
@@ -35,14 +24,10 @@ export const DEFAULT_LIMITS: Limits = {
 
 export type PaymentCheck = {
   result: VerifiedResult;
-  /** What the money tool is about to send. */
   amountMinor: bigint;
   recipient: string;
-  /** What ENS resolution returned for result.creator.ens, fetched by code, not by the model. */
   resolvedRecipient: string;
-  /** Sum already paid today, including this run's earlier legs. */
   paidTodayMinor: bigint;
-  /** True once the review window has passed with no Stop. */
   releasedFromReview?: boolean;
   limits: Limits;
 };
@@ -85,10 +70,7 @@ export function checkPayment(c: PaymentCheck): Verdict {
   return { action: "pay" };
 }
 
-/**
- * Slippage guard. expectedOut is the mid-price amount, quotedOut what the venue
- * will actually deliver. Refuses when the gap is above the limit.
- */
+// expectedOut is the mid-price amount; quotedOut is what the venue will deliver.
 export function checkQuote(args: { expectedOut: bigint; quotedOut: bigint; maxSlippageBps: number }): { slippageBps: number } {
   const { expectedOut, quotedOut, maxSlippageBps } = args;
   if (expectedOut <= 0n) throw new VeyraError("QUOTE_REJECTED", "No expected amount to compare against.");
@@ -103,7 +85,6 @@ export function checkQuote(args: { expectedOut: bigint; quotedOut: bigint; maxSl
   return { slippageBps };
 }
 
-/** Start of the current WAT (UTC+1) day, for the daily ceiling. */
 export function watDayStart(now: Date): Date {
   const watMs = now.getTime() + 60 * 60 * 1000;
   const dayStartWat = Math.floor(watMs / 86_400_000) * 86_400_000;

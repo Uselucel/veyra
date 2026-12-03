@@ -1,5 +1,3 @@
-// Applies migrations/*.sql in order, records each with its sha256, refuses an edited one.
-// Usage: DATABASE_URL=... node scripts/migrate.mjs [dir]
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";

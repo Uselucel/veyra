@@ -1,9 +1,5 @@
 import { z } from "zod";
 
-/**
- * veyra.verified-result/v1, PRD 4.1. The only object Veyra takes from Lucel.
- * Strict: unknown keys are rejected at every level.
- */
 const ensName = z
   .string()
   .min(3)
