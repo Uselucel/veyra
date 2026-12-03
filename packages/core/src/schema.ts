@@ -31,3 +31,9 @@ export type VerifiedResult = z.infer<typeof VerifiedResultSchema>;
 export type UnsignedResult = Omit<VerifiedResult, "signature">;
 
 export const RESULT_SCHEMA_ID = "veyra.verified-result/v1" as const;
+
+export const verifiedResultJsonSchema = () => ({
+  $id: "https://veyra.lucel.co/schema/verified-result/v1.json",
+  title: RESULT_SCHEMA_ID,
+  ...z.toJSONSchema(VerifiedResultSchema),
+});

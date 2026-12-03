@@ -1,0 +1,124 @@
+{
+  "$id": "https://veyra.lucel.co/schema/verified-result/v1.json",
+  "title": "veyra.verified-result/v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "veyra.verified-result/v1"
+    },
+    "campaignId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "creator": {
+      "type": "object",
+      "properties": {
+        "ens": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 255,
+          "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*\\.eth$"
+        }
+      },
+      "required": [
+        "ens"
+      ],
+      "additionalProperties": false
+    },
+    "post": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "type": "string",
+          "enum": [
+            "x",
+            "youtube",
+            "twitch",
+            "tiktok",
+            "instagram"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 500,
+          "format": "starts_with",
+          "pattern": "^https:\\/\\/.*"
+        }
+      },
+      "required": [
+        "platform",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "verifiedViews": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+    },
+    "rate": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "cpm"
+        },
+        "amountMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        "currency": {
+          "type": "string",
+          "const": "USD"
+        },
+        "decimals": {
+          "type": "number",
+          "const": 6
+        }
+      },
+      "required": [
+        "type",
+        "amountMinor",
+        "currency",
+        "decimals"
+      ],
+      "additionalProperties": false
+    },
+    "creatorShareBps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+    },
+    "verifiedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+    },
+    "verifier": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 255,
+      "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*\\.eth$"
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^0x[0-9a-fA-F]{130}$"
+    }
+  },
+  "required": [
+    "schema",
+    "campaignId",
+    "creator",
+    "post",
+    "verifiedViews",
+    "rate",
+    "creatorShareBps",
+    "verifiedAt",
+    "verifier",
+    "signature"
+  ],
+  "additionalProperties": false
+}
