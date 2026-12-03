@@ -278,7 +278,7 @@
     const to = el("p", "mto", "to ");
     to.append(el("b", null, p.creator_ens));
     const rows = el("dl", "mrows");
-    const add = (k, v) => { const d = el("div"); const dd = el("dd"); v instanceof Node ? dd.append(v) : (dd.textContent = v ?? ""); d.append(el("dt", null, k), dd); rows.append(d); };
+    const add = (k, v) => { const d = el("div"); const dd = el("dd"); if (v instanceof Node) dd.append(v); else dd.textContent = v ?? ""; d.append(el("dt", null, k), dd); rows.append(d); };
     add("Exact amount", usdc(p.amount_minor) + " USDC");
     add("Views", Number(p.views ?? 0).toLocaleString("en-US"));
     add("Share", (Number(p.share_bps ?? 0) / 100) + "%");

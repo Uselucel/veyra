@@ -16,6 +16,7 @@ export function looksLikeInjection(text: string): boolean {
 }
 
 export function asData(label: string, text: string): string {
+  // eslint-disable-next-line no-control-regex
   const clean = text.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 300);
   return `<untrusted source="${label}">${clean.replace(/</g, "‹")}</untrusted>`;
 }
