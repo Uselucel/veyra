@@ -1,0 +1,48 @@
+import { build } from "esbuild";
+import { cpSync, mkdirSync, rmSync, readdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { execSync } from "node:child_process";
+
+const require = createRequire(import.meta.url);
+const root = new URL("../..", import.meta.url).pathname;
+const out = join(root, "dist");
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(join(out, "public/assets/fonts"), { recursive: true });
+
+await build({
+  entryPoints: [join(root, "apps/server/src/main.ts")],
+  bundle: true,
+  platform: "node",
+  target: "node22",
+  format: "cjs",
+  outfile: join(out, "app.cjs"),
+  // pg probes for an optional native binding it never needs here.
+  external: ["pg-native"],
+  legalComments: "none",
+  logLevel: "warning",
+});
+
+const web = join(root, "apps/web");
+cpSync(join(web, "index.html"), join(out, "public/index.html"));
+cpSync(join(web, "assets"), join(out, "public/assets"), { recursive: true });
+cpSync(join(web, "brand"), join(out, "public/assets/brand"), { recursive: true });
+
+const fonts = {
+  "@fontsource-variable/archivo": ["archivo-latin-wdth-normal.woff2"],
+  "@fontsource/hanken-grotesk": [400, 500, 600, 700].map((w) => `hanken-grotesk-latin-${w}-normal.woff2`),
+  "@fontsource/ibm-plex-mono": [400, 500, 600].map((w) => `ibm-plex-mono-latin-${w}-normal.woff2`),
+};
+for (const [pkg, files] of Object.entries(fonts)) {
+  const dir = join(dirname(require.resolve(`${pkg}/package.json`)), "files");
+  for (const f of files) cpSync(join(dir, f), join(out, "public/assets/fonts", f));
+}
+
+cpSync(join(root, "migrations"), join(out, "migrations"), { recursive: true });
+cpSync(join(root, "scripts/migrate.mjs"), join(out, "migrate.mjs"));
+
+const rev = (() => { try { return execSync("git rev-parse --short HEAD", { cwd: root }).toString().trim(); } catch { return "dev"; } })();
+writeFileSync(join(out, "REVISION"), rev + "\n");
+writeFileSync(join(out, "package.json"), JSON.stringify({ name: "veyra-app", private: true, main: "app.cjs", dependencies: { pg: "^8.23.1" } }, null, 2) + "\n");
+console.log(`dist ready (${rev}): ${readdirSync(out).join(", ")}`);

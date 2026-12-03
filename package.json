@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @veyra/server dev",
-    "build": "pnpm --filter @veyra/server build",
+    "build": "node apps/server/build.mjs",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
