@@ -1,0 +1,122 @@
+import { randomBytes } from "node:crypto";
+import { settle, execute, withFallback, ruleDecider, makeModelDecider, type Deps, type Step, type RunOutcome } from "@veyra/agent";
+import { VeyraError, watDayStart, computeShare, type VerifiedResult } from "@veyra/core";
+import { env } from "./env";
+import { q, pool } from "./db";
+import { pgStore } from "./store";
+import * as chain from "./chain";
+
+/** In-memory fan-out of steps to SSE listeners; the run itself is stored in Postgres. */
+type Live = { steps: Step[]; done: RunOutcome | null; listeners: Set<(e: { type: string; data: unknown }) => void> };
+const live = new Map<string, Live>();
+
+const store = pgStore(env.RECEIPTS_TOPIC_ID);
+const decide = env.ANTHROPIC_API_KEY ? withFallback(makeModelDecider(env.ANTHROPIC_API_KEY, env.AGENT_MODEL)) : ruleDecider;
+
+/** The public demo runs fixed fixtures only (PRD 8). The browser picks one by name, never sends a result. */
+export const FIXTURES: Record<string, { campaignId: string; creator: string; label: string }> = {
+  enzo: { campaignId: "cmp_demo_001", creator: "enzo.eth", label: "ETHGlobal post" },
+};
+
+const newId = () => `run_${randomBytes(6).toString("hex")}`;
+
+function deps(runId: string, fixture: { campaignId: string; creator: string }): Deps {
+  const l = live.get(runId)!;
+  const emit = (s: Step) => {
+    const i = l.steps.findIndex((x) => x.key === s.key);
+    if (i >= 0) l.steps[i] = s;
+    else l.steps.push(s);
+    for (const fn of l.listeners) fn({ type: "step", data: s });
+  };
+  return {
+    now: () => new Date(),
+    limits: chain.limits,
+    tokenId: env.PAYOUT_TOKEN_ID,
+    store,
+    fetchResult: async () => chain.fetchResult(fixture.campaignId, fixture.creator, await store.readsSince(watDayStart(new Date()))),
+    verifierAddress: chain.verifierAddress,
+    resolveCreator: chain.resolveCreator,
+    isAssociated: chain.associated,
+    pay: async ({ route, to, amountMinor, memo, recheck }) => {
+      await recheck();
+      if (route !== "direct") throw new VeyraError("SWAP_FAILED", `The ${route} route is not live yet.`);
+      const r = await chain.payDirect(to, amountMinor, memo);
+      return { transferTx: r.transactionId };
+    },
+    hcs: chain.hcs,
+    decide,
+    emit,
+  };
+}
+
+export async function startRun(fixtureName: string): Promise<string> {
+  const fixture = FIXTURES[fixtureName];
+  if (!fixture) throw new Error("unknown fixture");
+  if (!pool) throw new Error("database not configured");
+  const id = newId();
+  live.set(id, { steps: [], done: null, listeners: new Set() });
+  await q("insert into runs (id, idempotency_key, campaign_id, creator_ens, status) values ($1,$2,$3,$4,'running')", [
+    id, `${fixture.campaignId}:${fixture.creator}`, fixture.campaignId, fixture.creator,
+  ]);
+  void (async () => {
+    const out = await settle(id, deps(id, fixture)).catch((e): RunOutcome => ({ status: "refused", code: "PAY_FAILED", message: String(e) }));
+    const l = live.get(id)!;
+    l.done = out;
+    const status = out.status === "paid" ? "paid" : out.status === "queued" ? "queued" : out.status === "replayed" ? "replayed" : "refused";
+    await q(
+      "update runs set status=$2, route=$3, amount_minor=$4, error_code=$5, error_message=$6, decided_by=$7, steps=$8, finished_at=now() where id=$1",
+      [id, status, "payout" in out ? out.payout.route : null, "payout" in out ? out.payout.amountMinor.toString() : null,
+       out.status === "refused" ? out.code : null, out.status === "refused" ? out.message : null,
+       "decidedBy" in out ? out.decidedBy : null, JSON.stringify(l.steps)],
+    ).catch(() => null);
+    for (const fn of l.listeners) fn({ type: "done", data: serialize(out) });
+    setTimeout(() => live.delete(id), 10 * 60_000);
+  })();
+  return id;
+}
+
+export function subscribe(id: string, fn: (e: { type: string; data: unknown }) => void): (() => void) | null {
+  const l = live.get(id);
+  if (!l) return null;
+  for (const s of l.steps) fn({ type: "step", data: s });
+  if (l.done) fn({ type: "done", data: serialize(l.done) });
+  l.listeners.add(fn);
+  return () => l.listeners.delete(fn);
+}
+
+export function serialize(o: unknown): unknown {
+  return JSON.parse(JSON.stringify(o, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
+}
+
+/** Stop a queued payout inside its review window. */
+export async function stopPayout(key: string): Promise<boolean> {
+  const r = await q("update payouts set status='stopped', stopped_at=now() where idempotency_key=$1 and status='queued' and release_at > now() returning run_id", [key]);
+  if (r.length) await store.decision(String((r[0] as { run_id: string }).run_id), "stopped", "The creator stopped this payout in the review window. Nothing was sent.", { key });
+  return r.length === 1;
+}
+
+/** Silence releases: queued payouts past their window are paid, through the same guard. */
+export async function releaseDue(): Promise<void> {
+  if (!pool) return;
+  const due = await q<{ idempotency_key: string; run_id: string; result: VerifiedResult; recipient: string; route: "direct" }>(
+    "update payouts set status='paying' where idempotency_key in (select idempotency_key from payouts where status='queued' and release_at <= now() limit 3) returning idempotency_key, run_id, result, recipient, route",
+  );
+  for (const p of due) {
+    const runId = p.run_id;
+    live.set(runId, live.get(runId) ?? { steps: [], done: null, listeners: new Set() });
+    const d = deps(runId, { campaignId: p.result.campaignId, creator: p.result.creator.ens });
+    const trail = async (kind: string, summary: string, detail: Record<string, unknown> = {}) => {
+      const seq = await d.hcs({ v: 1, run: runId, kind, summary, ...detail }).catch(() => null);
+      await store.decision(runId, kind, summary, detail, seq);
+      return seq;
+    };
+    try {
+      await trail("released", "Review window passed with no Stop. Releasing.", { key: p.idempotency_key });
+      const out = await execute({ deps: d, runId, key: p.idempotency_key, result: p.result, amount: computeShare(p.result), account: p.recipient, route: p.route, decidedBy: "review window", released: true, trail, step: () => {} });
+      await q("update runs set status=$2, finished_at=now() where id=$1", [runId, out.status]);
+    } catch (e) {
+      await store.update(p.idempotency_key, { status: "failed" });
+      await trail("refused", e instanceof Error ? e.message : String(e), {}).catch(() => null);
+    }
+  }
+}
