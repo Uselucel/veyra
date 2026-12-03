@@ -1,0 +1,111 @@
+import { readFileSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import { Hono } from "hono";
+import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { streamSSE } from "hono/streaming";
+import { env } from "./env";
+import { securityHeaders, rateLimit } from "./security";
+import { dbOk, q, pool } from "./db";
+import { FIXTURES, startRun, subscribe, stopPayout, releaseDue, serialize } from "./runs";
+import * as chain from "./chain";
+
+const PUBLIC = join(process.cwd(), "public");
+const app = new Hono();
+app.use("*", securityHeaders);
+
+const visitor = (c: { req: { header(n: string): string | undefined } }) =>
+  createHash("sha256").update(`${env.HASH_SALT ?? "veyra"}:${c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for") ?? "?"}`).digest("hex").slice(0, 32);
+const runLimit = rateLimit(5, 10 * 60_000);
+const stopLimit = rateLimit(20, 10 * 60_000);
+
+// ---------- the agent service, on a path behind the same host ----------
+const agent = new Hono();
+
+agent.get("/health", async (c) => c.json({ ok: true, db: await dbOk(), hedera: Boolean(chain.hedera), revision: process.env.REVISION ?? "dev" }));
+
+agent.get("/state", async (c) => {
+  const id = await chain.identity().catch(() => ({}));
+  const L = chain.limits;
+  const payouts = pool
+    ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts order by created_at desc limit 30").catch(() => [])
+    : [];
+  const refusals = pool
+    ? await q("select kind, summary, created_at from decisions where kind in ('refused','injection_ignored','replayed','stopped') order by id desc limit 6").catch(() => [])
+    : [];
+  return c.json(
+    serialize({
+      identity: id,
+      fixtures: FIXTURES,
+      limits: {
+        perPayoutMinor: L.perPayoutMinor, perDayMinor: L.perDayMinor, reviewWindowSec: L.reviewWindowSec,
+        perReadMinor: L.perReadMinor, readsPerDayMinor: L.readsPerDayMinor, maxSlippageBps: L.maxSlippageBps, replayWindowSec: L.replayWindowSec,
+      },
+      model: env.ANTHROPIC_API_KEY ? env.AGENT_MODEL : null,
+      payouts,
+      refusals,
+    }),
+  );
+});
+
+agent.post("/runs", async (c) => {
+  if (!runLimit(visitor(c))) return c.json({ error: "Too many runs from here. Try again in a few minutes." }, 429);
+  const body = (await c.req.json().catch(() => ({}))) as { fixture?: unknown };
+  const name = typeof body.fixture === "string" ? body.fixture : "";
+  if (!(name in FIXTURES)) return c.json({ error: "Unknown fixture." }, 400);
+  try {
+    return c.json({ id: await startRun(name) });
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : "Could not start." }, 503);
+  }
+});
+
+agent.get("/runs/:id/events", (c) => {
+  const id = c.req.param("id");
+  if (!/^run_[0-9a-f]{12}$/.test(id)) return c.text("not found", 404);
+  return streamSSE(c, async (stream) => {
+    let finished = false;
+    const unsub = subscribe(id, (e) => {
+      void stream.writeSSE({ event: e.type, data: JSON.stringify(e.data) });
+      if (e.type === "done") finished = true;
+    });
+    if (!unsub) {
+      const [r] = await q("select status, error_code, error_message, steps from runs where id=$1", [id]).catch(() => []);
+      await stream.writeSSE({ event: "done", data: JSON.stringify(r ?? { status: "unknown" }) });
+      return;
+    }
+    stream.onAbort(() => unsub());
+    for (let i = 0; i < 240 && !finished; i++) await stream.sleep(500);
+    unsub();
+  });
+});
+
+agent.post("/payouts/:key/stop", async (c) => {
+  if (!stopLimit(visitor(c))) return c.json({ error: "Too many requests." }, 429);
+  const key = c.req.param("key");
+  if (!/^[A-Za-z0-9_-]{1,64}:[a-z0-9.-]{3,255}$/.test(key)) return c.json({ error: "Bad key." }, 400);
+  return c.json({ stopped: await stopPayout(key) });
+});
+
+agent.get("/runs/:id", async (c) => {
+  const [r] = await q("select id, campaign_id, creator_ens, status, route, amount_minor::text, error_code, error_message, decided_by, steps, created_at, finished_at from runs where id=$1", [c.req.param("id")]).catch(() => []);
+  if (!r) return c.json({ error: "not found" }, 404);
+  const decisions = await q("select kind, summary, hcs_seq, created_at from decisions where run_id=$1 order by id", [c.req.param("id")]).catch(() => []);
+  return c.json(serialize({ run: r, decisions, topic: env.RECEIPTS_TOPIC_ID ?? null, network: env.HEDERA_NETWORK }));
+});
+
+app.route("/agent", agent);
+
+// ---------- the app ----------
+const html = () => (existsSync(join(PUBLIC, "index.html")) ? readFileSync(join(PUBLIC, "index.html"), "utf8") : "<!doctype html><title>Veyra</title>");
+app.use("/assets/*", serveStatic({ root: "./public", onFound: (_p, c) => { c.header("Cache-Control", "public, max-age=3600"); } }));
+app.get("/favicon.ico", (c) => c.body(null, 204));
+app.get("/robots.txt", (c) => c.text("User-agent: *\nAllow: /\n"));
+app.get("/", (c) => { c.header("Cache-Control", "no-store"); return c.html(html()); });
+app.notFound((c) => (c.req.path.startsWith("/agent") ? c.json({ error: "not found" }, 404) : c.redirect("/", 302)));
+
+setInterval(() => void releaseDue().catch(() => null), 15_000).unref();
+
+const port = env.PORT;
+serve({ fetch: app.fetch, port }, () => console.log(`veyra listening on ${port}`));
