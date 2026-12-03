@@ -24,25 +24,55 @@
     a.target = "_blank";
     return a;
   };
+  const wrap = (cls, ...kids) => { const n = el("div", cls); n.append(...kids); return n; };
 
+  // Money is integer minor units (6 decimals) end to end.
   const DEC = 6n;
   const toBig = (v) => { try { return BigInt(v ?? 0); } catch { return 0n; } };
-  const usdc = (minor) => {
-    const m = toBig(minor), w = m / 10n ** DEC, f = (m % 10n ** DEC).toString().padStart(6, "0").replace(/0+$/, "");
-    return w.toLocaleString("en-US") + (f ? "." + f : "");
+  const usdc = (minor, dp = 2) => {
+    const m = toBig(minor), w = m / 10n ** DEC;
+    const f = (m % 10n ** DEC).toString().padStart(6, "0").slice(0, dp);
+    return w.toLocaleString("en-US") + (dp ? "." + f : "");
   };
   const dollars = (minor) => {
     const cents = (toBig(minor) + 5000n) / 10000n;
     return "$" + (cents / 100n).toLocaleString("en-US") + "." + (cents % 100n).toString().padStart(2, "0");
   };
-  const wat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const when = (t) => (t ? wat.format(new Date(t)) + " WAT" : "");
+  const wholeDollars = (minor) => "$" + (toBig(minor) / 10n ** DEC).toLocaleString("en-US");
+  const num = (n) => Number(n ?? 0).toLocaleString("en-US");
+  const pct = (bps) => Number(bps ?? 0) / 100 + "%";
+  const wat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short" });
+  const watTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const day = (t) => (t ? wat.format(new Date(t)) : "");
+  const when = (t) => (t ? watTime.format(new Date(t)) + " WAT" : "");
   const short = (s) => (s && s.length > 16 ? s.slice(0, 8) + "…" + s.slice(-6) : s || "");
+  const dateLine = () => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+    return `${p.weekday}, ${p.day} ${p.month}`;
+  };
 
-  let state = null, view = "payouts", tab = "open", unit = "fiat", who = null;
+  let state = null, view = "payouts", tab = "active", unit = "crypto", who = null;
+  // The run being watched live on the Active tab.
+  let live = null;
+  const runCache = new Map();
+
   const net = () => state?.identity?.network ?? "testnet";
-  const hashscanTx = (id) => `https://hashscan.io/${net()}/transaction/${encodeURIComponent(id)}`;
-  const hashscanTopic = (t, seq) => `https://hashscan.io/${net()}/topic/${encodeURIComponent(t)}` + (seq ? `/message/${seq}` : "");
+  const netName = () => "Hedera " + net();
+  const hashscan = (kind, id, seq) => `https://hashscan.io/${net()}/${kind}/${encodeURIComponent(id)}` + (seq ? `/message/${seq}` : "");
+  const acctNode = (id) => { const a = link(hashscan("account", id), ""); a.append(icon("m-hedera"), document.createTextNode(id)); a.className = "acct-id"; return a; };
+  const acctLink = (id) => (id ? acctNode(id) : null);
+
+  // Creator avatars come from Lucel's own avatar endpoint (open peeps, same art as lucel.co), keyed on the handle.
+  const seeds = new Map();
+  const avatarSeed = (handle) => {
+    if (!seeds.has(handle)) {
+      seeds.set(handle, crypto.subtle.digest("SHA-256", new TextEncoder().encode("lucel:" + handle.toLowerCase()))
+        .then((b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 32)));
+    }
+    return seeds.get(handle);
+  };
+  const avatar = (img, handle) => { img.alt = ""; avatarSeed(handle).then((s) => { img.src = `https://lucel.co/api/avatar/${s}.svg`; }); return img; };
+  const avatarImg = (handle, size) => { const i = el("img", "av"); i.width = size; i.height = size; return avatar(i, handle); };
 
   const api = async (path, init) => {
     const r = await fetch("/agent" + path, { headers: { "content-type": "application/json" }, ...init });
@@ -51,14 +81,24 @@
     return body;
   };
 
+  const TITLES = {
+    payouts: "Payouts",
+    wallets: ["Wallets", "Crypto or dollars, you choose"],
+    agent: ["Agent", "What it may and may not do"],
+    rules: ["Rules", "What the agent may and may not do"],
+  };
+
   function enter(w) {
     who = w;
     sessionStorage.setItem("veyra.who", JSON.stringify(w));
     $("#gate").hidden = true;
     $("#app").hidden = false;
-    $("#who-av").textContent = w.label.slice(0, 1).toUpperCase();
-    $("#who-name").textContent = w.label;
-    $("#who-sub").textContent = w.sub;
+    avatar($("#who-av"), w.label);
+    avatar($("#who-av2"), w.label);
+    $("#who-name").textContent = w.name;
+    $("#who-sub").textContent = w.label;
+    $("#who-handle").textContent = w.label;
+    $("#dline").textContent = dateLine();
     go(location.hash.slice(1) || "payouts");
     refresh();
   }
@@ -76,7 +116,7 @@
     try {
       const [addr] = await window.ethereum.request({ method: "eth_requestAccounts" });
       if (!addr) throw new Error();
-      enter({ label: short(addr), sub: "wallet", address: addr });
+      enter({ label: short(addr), name: "Your wallet", address: addr });
     } catch {
       hint.textContent = "The wallet did not connect.";
     }
@@ -88,6 +128,7 @@
     if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
     $$("nav button").forEach((b) => (b.getAttribute("data-view") === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
     $$("[data-screen]").forEach((s) => (s.hidden = s.getAttribute("data-screen") !== v));
+    window.scrollTo({ top: 0 });
     render();
   }
 
@@ -96,94 +137,290 @@
     render();
   }
 
+  const payoutFor = (f) => (state?.payouts ?? []).find((p) => p.campaign_id === f.campaignId && p.creator_ens === f.creator && p.status !== "failed");
   const groups = () => {
     const p = state?.payouts ?? [];
+    const fixtures = Object.entries(state?.fixtures ?? {});
     return {
-      active: p.filter((x) => x.status === "paying"),
+      active: fixtures,
+      activeCount: fixtures.filter(([, f]) => { const x = payoutFor(f); return !x || x.status === "paying"; }).length,
+      open: [],
       pending: p.filter((x) => x.status === "queued"),
       completed: p.filter((x) => ["paid", "stopped", "failed"].includes(x.status)),
-      open: Object.entries(state?.fixtures ?? {}).filter(([, f]) => !p.some((x) => x.campaign_id === f.campaignId && x.creator_ens === f.creator && x.status !== "failed")),
     };
   };
 
+  // The signed-in person's Hedera account: from their own ENS name, or the account their last payout went to.
+  const myAccount = () => {
+    if (!who || !state) return null;
+    const fromEns = state.identity?.creators?.[who.label];
+    if (fromEns) return fromEns;
+    return (state.payouts ?? []).find((p) => p.creator_ens === who.label && /^0\.0\.\d+$/.test(p.recipient ?? ""))?.recipient ?? null;
+  };
+
+  function renderChrome() {
+    const g = groups();
+    const acct = myAccount();
+    $("#net").textContent = netName();
+    $("#net-acct").textContent = acct ?? "not linked";
+    const code = $("#code");
+    code.textContent = acct ? "VEY-" + acct.split(".").pop() : "";
+    code.hidden = !acct;
+    const day1 = Date.now() - 86_400_000;
+    const n = g.pending.length + (state.refusals ?? []).filter((r) => new Date(r.created_at).getTime() > day1).length;
+    const bn = $("#bell-n");
+    bn.textContent = n > 9 ? "9+" : String(n);
+    bn.hidden = n === 0;
+    $("#bell").setAttribute("aria-label", n ? `Notifications, ${n} new` : "Notifications");
+    const t = TITLES[view];
+    if (view === "payouts") {
+      $("#ttl").textContent = t;
+      const w = g.activeCount;
+      $("#sub").textContent = live && !live.done ? "The agent is settling a gig now" : w ? `${w === 1 ? "One gig" : w + " gigs"} waiting on verification` : "Every gig is settled";
+    } else {
+      $("#ttl").textContent = t[0];
+      $("#sub").textContent = t[1];
+    }
+  }
+
   function render() {
     if (!state) return;
-    $("#net").textContent = net();
+    renderChrome();
     if (view === "payouts") renderPayouts();
     if (view === "wallets") renderWallets();
     if (view === "agent") renderAgent();
     if (view === "rules") renderRules();
   }
 
-  function row(badge, title, sub, right, onClick) {
-    const b = el("button", "row2");
-    b.type = "button";
-    const t = el("span");
-    t.append(el("b", null, title), el("span", "s", sub));
-    const r = el("span", "r");
-    right.forEach((x) => r.append(x));
-    b.append(el("span", "rb", badge), t, r);
-    if (onClick) b.addEventListener("click", onClick);
-    return b;
-  }
-
   function empty(title, text) {
-    const d = el("div", "empty");
+    const d = el("div", "card empty");
     d.append(el("b", null, title), el("span", null, text));
     return d;
   }
 
   const statusChip = (s) => {
-    const map = { paid: ["Paid", "ok"], queued: ["In review", "warn"], stopped: ["Stopped", "bad"], failed: ["Failed", "bad"], paying: ["Paying", "acc"] };
+    const map = { paid: ["Settled", "ok"], queued: ["In review", "warn"], stopped: ["Stopped", "bad"], failed: ["Failed", "bad"], paying: ["Paying", "acc"] };
     const [t, c] = map[s] || [s, ""];
     return el("span", "chip " + c, t);
   };
 
-  function renderPayouts() {
-    const g = groups();
-    for (const k of ["active", "open", "pending", "completed"]) $("#n-" + k).textContent = g[k].length;
-    $$(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab)));
-    $("#agent-model").textContent = state.model ? state.model : "rule-based routing";
-    const list = $("#list");
-    list.replaceChildren();
-    if (tab === "open") {
-      if (!g.open.length) list.append(empty("Nothing open", "Every demo campaign has a payout already. Look in Pending or Completed."));
-      for (const [name, f] of g.open) {
-        const run = el("span", "btn pri sm", "Settle");
-        list.append(row(f.creator.slice(0, 1).toUpperCase(), f.creator, `${f.campaignId} · signed result from Lucel`, [run], () => startRun(name)));
-      }
-    } else {
-      const items = g[tab];
-      if (!items.length) {
-        const msg = { active: ["No payout is moving", "A payout shows here while it is being sent."], pending: ["Nothing in review", "A payout above the per payout ceiling waits here before it is sent. Stop it, or let it go."], completed: ["No payouts yet", "Settle one from the Open tab."] }[tab];
-        list.append(empty(msg[0], msg[1]));
-      }
-      for (const p of items) {
-        const right = [el("span", "amt", dollars(p.amount_minor)), statusChip(p.status)];
-        if (p.status === "queued") {
-          const stop = el("span", "btn stop sm", "Stop");
-          stop.addEventListener("click", (e) => { e.stopPropagation(); confirmStop(p); });
-          right.push(stop);
-        }
-        const sub = p.status === "queued" ? `Sends ${when(p.release_at)} unless stopped` : `${p.route} · ${when(p.paid_at || p.created_at)}`;
-        list.append(row(p.creator_ens.slice(0, 1).toUpperCase(), p.creator_ens, sub, right, () => receipt(p)));
-      }
-    }
-    const rf = $("#refusals");
-    rf.replaceChildren();
-    if (!state.refusals?.length) rf.append(el("p", "note", "Nothing refused yet. Bad signatures, stale results, second runs and text in records that tries to give orders show up here."));
-    for (const d of state.refusals ?? []) {
-      const k = el("div", "kv");
-      k.append(el("span", "k", d.summary), el("span", "v", d.kind.replace("_", " ")));
-      rf.append(k);
-    }
+  function kv(parent, k, v, cls) {
+    const d = el("div", "kv");
+    const val = el("span", "v" + (cls ? " " + cls : ""));
+    if (v instanceof Node) val.append(v);
+    else if (v == null || v === "") { val.textContent = "not set up yet"; val.classList.add("none"); }
+    else val.textContent = v;
+    d.append(el("span", "k", k), val);
+    parent.append(d);
+    return d;
   }
 
-  function kv(parent, k, v) {
-    const d = el("div", "kv");
-    const val = el("span", "v");
-    if (v instanceof Node) val.append(v); else val.textContent = v ?? "not set up yet";
-    d.append(el("span", "k", k), val);
+  /* ---------- Payouts ---------- */
+
+  function agentBar() {
+    const busy = live && !live.done;
+    const bar = el("div", "agent" + (busy ? " busy" : ""));
+    const orb = el("span", "orb");
+    orb.append(icon("i-rule"));
+    const txt = el("span");
+    const t = el("span", "t");
+    if (busy) t.textContent = live.line || "Reading the signed result from Lucel.";
+    else if (live?.done?.status === "paid" && live.payout) {
+      t.append("Paid you ", el("b", null, usdc(live.payout.amount_minor) + " USDC"), ". ");
+      const v = el("button", null, "View receipt");
+      v.type = "button";
+      v.addEventListener("click", () => receipt(live.payout));
+      t.append(v);
+    } else if (live?.done) t.textContent = live.line;
+    else t.textContent = "Watching your gigs. It pays you the second the views check out.";
+    txt.append(el("b", null, busy ? "Agent running" : "Agent ready"), el("br"), t);
+    const clock = el("span", "r", busy ? ((Date.now() - live.t0) / 1000).toFixed(1) + "s" : live?.done ? ((live.t1 - live.t0) / 1000).toFixed(1) + "s" : "idle");
+    clock.id = "aclock";
+    bar.append(orb, txt, clock);
+    return bar;
+  }
+
+  function runFor(runId) {
+    if (!runId) return Promise.resolve(null);
+    if (!runCache.has(runId)) runCache.set(runId, api(`/runs/${encodeURIComponent(runId)}`).catch(() => null));
+    return runCache.get(runId);
+  }
+
+  function stepItem(s) {
+    const li = el("li", s.state);
+    const d = el("span", "d");
+    d.append(icon("i-tick"));
+    li.append(d, el("b", null, s.label), el("span", "t", s.detail ?? ""));
+    return li;
+  }
+
+  const resultRef = (p) => (p?.run_id ?? "").replace(/^run_/, "res_").slice(0, 10);
+
+  function trackedPost(name, f, p) {
+    const post = f.post;
+    const card = el("div", "card");
+    const r = el("span", "r");
+    r.append(el("span", "chip acc", p?.run_id ? "signed result · " + resultRef(p) : "signed result · waiting"));
+    if (post?.url) {
+      const a = link(post.url, "View post", "chip lnk");
+      a.append(icon("i-out"));
+      r.append(a);
+    }
+    const ch = el("div", "ch");
+    ch.append(el("h2", null, "Tracked post"), r);
+    card.append(ch);
+    const body = el("div", "post");
+    const pav = el("span", "pav");
+    pav.append(icon(post?.platform === "x" ? "m-x" : "i-pay"));
+    const main = el("div");
+    main.style.minWidth = "0";
+    const h = el("div", "h2");
+    h.append(el("b", null, post?.account ?? f.label), el("span", "h", [post?.handle, post?.date].filter(Boolean).join(" · ")));
+    main.append(h);
+    if (post?.text) main.append(el("p", null, post.text));
+    const stats = el("div", "stats");
+    const vb = el("b", null, num(p?.views ?? 0));
+    vb.id = "vviews-" + name;
+    const st = (b, label) => { const d = el("div"); d.append(b, label); return d; };
+    stats.append(st(vb, "verified views"), st(el("b", null, num(post?.likes)), "likes"), st(el("b", null, num(post?.reposts)), "reposts"));
+    main.append(stats);
+    const meter = el("div", "meter");
+    const bar = el("i");
+    bar.id = "mbar-" + name;
+    const running = live?.name === name && !live.done;
+    const progress = running ? live.progress : p ? 1 : 0;
+    bar.style.width = Math.round(progress * 100) + "%";
+    meter.append(bar);
+    const lab = el("div", "mlab");
+    const where = post?.platform === "x" ? "X" : "the platform";
+    lab.append(el("span", null, running ? "reading the count from " + where : p ? "verified against " + where : "waiting for the gig to close"), el("span", null, Math.round(progress * 100) + "%"));
+    main.append(meter, lab);
+    body.append(pav, main);
+    card.append(body);
+    return card;
+  }
+
+  function stepsCard(name, p) {
+    const card = el("div", "card");
+    const r = el("span", "r");
+    const ch = el("div", "ch");
+    ch.append(el("h2", null, "Agent steps"), r);
+    const ol = el("ol", "steps");
+    card.append(ch, ol);
+    if (live?.name === name) {
+      r.textContent = live.done ? "run · " + (live.done.status ?? "done") : "running";
+      live.steps.forEach((s) => ol.append(stepItem(s)));
+      if (!live.steps.length) ol.append(stepItem({ state: "running", label: "Starting", detail: "Paying Lucel for the signed result" }));
+    } else if (p?.run_id) {
+      r.textContent = "last run";
+      runFor(p.run_id).then((x) => (x?.run?.steps ?? []).forEach((s) => ol.append(stepItem(s))));
+    } else {
+      r.textContent = "waiting";
+      card.append(el("p", "sub", "Each step shows here as the agent takes it."));
+    }
+    return card;
+  }
+
+  function earnCard(name, f, p) {
+    const card = el("div", "card");
+    const ch = el("div", "ch");
+    ch.append(el("h2", null, "What you earn"));
+    card.append(ch);
+    const fromResult = () => el("span", null, "from the signed result");
+    kv(card, "Rate", p?.rate_minor != null ? dollars(p.rate_minor) + " CPM" : fromResult(), p?.rate_minor != null ? null : "none");
+    kv(card, "Your share", p?.share_bps != null ? pct(p.share_bps) : fromResult(), p?.share_bps != null ? null : "none");
+    kv(card, "Goes to", p?.recipient && /^0\.0\.\d+$/.test(p.recipient) ? acctNode(p.recipient) : f.creator);
+    const owed = kv(card, p?.status === "paid" ? "Paid" : "Comes to", (p ? usdc(p.amount_minor) : "0.00") + " USDC", "money");
+    owed.querySelector(".v").id = "owed-" + name;
+    const running = live?.name === name && !live.done;
+    if (!p || p.status === "failed") {
+      const b = el("button", "btn pri full");
+      b.type = "button";
+      b.disabled = Boolean(running);
+      b.append(running ? "Settling" : "Settle now", icon("i-go"));
+      b.addEventListener("click", () => startRun(name));
+      card.append(b, el("p", "sub", "The agent settles on its own when a gig closes."));
+    } else {
+      const b = el("button", "btn ghost full", p.status === "queued" ? "In review, see Pending" : "View receipt");
+      b.type = "button";
+      b.addEventListener("click", () => { if (p.status === "queued") { tab = "pending"; render(); } else receipt(p); });
+      card.append(b);
+    }
+    return card;
+  }
+
+  const labelFor = (p) => Object.values(state.fixtures ?? {}).find((f) => f.campaignId === p.campaign_id)?.label ?? p.campaign_id;
+
+  function payoutRow(p, onClick, extra) {
+    const b = el("button", "row2");
+    b.type = "button";
+    const t = el("span");
+    const sub = p.status === "queued" ? `Sends ${when(p.release_at)} unless stopped` : [day(p.paid_at || p.created_at), num(p.views) + " views", p.route].filter(Boolean).join(" · ");
+    t.append(el("b", null, `${labelFor(p)}, ${p.creator_ens}`), el("span", null, sub));
+    const r = el("span", "r");
+    r.append(el("span", "amt", usdc(p.amount_minor) + " USDC"), statusChip(p.status), ...(extra ?? []));
+    b.append(avatarImg(p.creator_ens, 34), t, r);
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  function renderPayouts() {
+    const g = groups();
+    $("#n-active").textContent = g.activeCount;
+    $("#n-open").textContent = g.open.length;
+    $("#n-pending").textContent = g.pending.length;
+    $("#n-completed").textContent = g.completed.length;
+    $$(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab)));
+    const pane = $("#pane");
+    pane.replaceChildren();
+
+    if (tab === "active") {
+      pane.append(agentBar());
+      if (!g.active.length) pane.append(empty("No gig is being tracked", "A gig shows here while the agent watches its views."));
+      for (const [name, f] of g.active) {
+        const p = payoutFor(f);
+        pane.append(wrap("g2", wrap("col", trackedPost(name, f, p), stepsCard(name, p)), wrap("col", earnCard(name, f, p))));
+      }
+      return;
+    }
+    if (tab === "open") {
+      pane.append(empty("No new gigs", "Gigs matched to your audience show here when a brand opens one."));
+      return;
+    }
+    if (tab === "pending") {
+      if (!g.pending.length) { pane.append(empty("Nothing waiting", "A payout sits here only if it is above the per payout limit. You can stop it before it sends.")); return; }
+      const card = el("div", "card");
+      const ch = el("div", "ch");
+      ch.append(el("h2", null, "In review"), el("span", "r", "sends on its own unless stopped"));
+      card.append(ch);
+      for (const p of g.pending) {
+        const stop = el("span", "btn stop sm", "Stop");
+        stop.addEventListener("click", (e) => { e.stopPropagation(); confirmStop(p); });
+        card.append(payoutRow(p, () => receipt(p), [stop]));
+      }
+      pane.append(card);
+      return;
+    }
+    if (!g.completed.length) { pane.append(empty("No payouts yet", "Settle a gig from the Active tab.")); return; }
+    const card = el("div", "card");
+    const ch = el("div", "ch");
+    ch.append(el("h2", null, "Settled"), el("span", "r", "tap a row to see the run"));
+    card.append(ch);
+    for (const p of g.completed) card.append(payoutRow(p, () => showRun(p)));
+    pane.append(card);
+  }
+
+  /* ---------- Wallets ---------- */
+
+  function meth(parent, title, sub, right) {
+    const d = el("div", "meth");
+    const ic = el("span", "ic");
+    ic.append(icon("m-hedera"));
+    const t = el("span");
+    t.append(el("b", null, title), el("span", null, sub));
+    const r = el("span", "r");
+    r.append(right);
+    d.append(ic, t, r);
     parent.append(d);
   }
 
@@ -191,119 +428,208 @@
     $$(".wsw button").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-unit") === unit)));
     const id = state.identity ?? {};
     const bal = id.treasuryBalance;
-    $("#bal").textContent = bal == null ? "Not funded" : unit === "fiat" ? dollars(bal) : usdc(bal);
-    $("#bal-sub").textContent = bal == null ? "The treasury account is not set up yet." : unit === "fiat" ? "USDC counted one to one as dollars" : `USDC · token ${id.token}`;
+    $("#bal-k").replaceChildren(icon(unit === "crypto" ? "m-usdc" : "i-bank"), unit === "crypto" ? "Treasury, USDC on Hedera" : "Treasury, in dollars");
+    $("#bal").textContent = bal == null ? "Not funded" : unit === "crypto" ? usdc(bal) : dollars(bal);
+    $("#bal-sub").textContent = bal == null ? "The treasury account is not set up yet." : unit === "crypto" ? `${id.names?.treasury ?? "treasury"} · ${id.treasuryAccount ?? ""}` : "USDC counted one to one as dollars";
     const act = $("#activity");
     act.replaceChildren();
     const paid = (state.payouts ?? []).filter((p) => p.status === "paid");
-    if (!paid.length) act.append(el("p", "note", "No payouts have left the treasury yet."));
-    for (const p of paid) {
+    if (!paid.length) act.append(el("p", "sub", "No payouts have left the treasury yet."));
+    for (const p of paid.slice(0, 8)) {
       const d = el("div", "act");
+      const ic = el("span", "ic");
+      ic.append(icon("i-pay"));
       const t = el("span");
-      t.append(el("b", null, p.creator_ens), el("span", "s", when(p.paid_at)));
-      const r = el("span", "r", "-" + (unit === "fiat" ? dollars(p.amount_minor) : usdc(p.amount_minor) + " USDC"));
-      d.append(t, r);
+      t.append(el("b", null, labelFor(p)), el("span", null, `${p.creator_ens} · ${day(p.paid_at)} · ${num(p.views)} verified views`));
+      d.append(ic, t, el("span", "r", unit === "crypto" ? usdc(p.amount_minor) + " USDC" : dollars(p.amount_minor)));
       act.append(d);
     }
     const acc = $("#accounts");
     acc.replaceChildren();
-    kv(acc, "Treasury", id.treasuryAccount ? link(`https://hashscan.io/${net()}/account/${id.treasuryAccount}`, id.treasuryAccount) : null);
-    kv(acc, "Agent", id.agentAccount ? link(`https://hashscan.io/${net()}/account/${id.agentAccount}`, id.agentAccount) : null);
-    kv(acc, "Receipts topic", id.topic ? link(hashscanTopic(id.topic), id.topic) : null);
-    acc.append(el("p", "note", "The agent and the treasury are different accounts. The agent pays for reads; only the treasury pays creators."));
+    const chipFor = (kind, v) => { if (!v) return el("span", "chip", "not set up"); const a = link(hashscan(kind, v), "", "chip lnk"); a.append(icon("m-hedera"), v); return a; };
+    meth(acc, "Treasury", "pays creators", chipFor("account", id.treasuryAccount));
+    meth(acc, "Agent", "pays for reads", chipFor("account", id.agentAccount));
+    meth(acc, "Receipts", "every decision and payment", chipFor("topic", id.topic));
   }
+
+  /* ---------- Agent ---------- */
+
+  const REFUSALS = {
+    injection_ignored: ["i-no", "bad", "Instruction found inside a profile record", "blocked"],
+    refused: ["i-warn", "warn", "Refused before paying", "refused"],
+    replayed: ["i-again", "", "Same gig sent twice", "ignored"],
+    stopped: ["i-stop", "", "Stopped in review", "stopped"],
+  };
 
   function renderAgent() {
     const id = state.identity ?? {};
     const n = id.names ?? {};
+    const L = state.limits ?? {};
     const box = $("#identity");
     box.replaceChildren();
-    kv(box, "Agent name", n.settler);
-    kv(box, "Treasury name", n.treasury);
-    kv(box, "Verifier name", n.verifier);
-    kv(box, "Verifier key", id.verifierAddress ? short(id.verifierAddress) : null);
-    kv(box, "Agent context", id.agentContext);
-    kv(box, "MCP endpoint", id.mcpEndpoint);
-    kv(box, "Hedera account", id.agentAccount);
-    const d = $("#decides");
-    d.replaceChildren();
-    kv(d, "Route chooser", state.model || "rules only");
-    [
-      "Code works out the share from the signed result and resolves the recipient from the creator's own ENS name.",
-      "The agent picks one route from the options code offers: direct, SaucerSwap or Uniswap.",
-      "Text in ENS records is read as data. If it tries to give orders, that is logged and ignored.",
-      "Every money step checks the rules again right before it signs.",
-    ].forEach((t) => d.append(el("p", "note", t)));
+    kv(box, "Agent", n.settler);
+    kv(box, "Treasury", n.treasury);
+    kv(box, "Verifier", n.verifier);
+    kv(box, "Hedera account it operates", acctLink(id.agentAccount));
+    kv(box, "Registry entry", id.registryEntry);
+    kv(box, "Reachable at", id.mcpEndpoint);
+    $("#identity-note").textContent = id.agentContext || "Three names under veyra.eth: the agent that decides, the account money leaves from, and the key that signs every result.";
+
+    const may = $("#may");
+    may.replaceChildren();
+    const rule = (k, ok) => kv(may, k, el("span", "chip " + (ok ? "ok" : ""), ok ? "allowed" : "never"));
+    rule("Choose the route", true);
+    rule("Swap to your coin", true);
+    rule("Change the amount", false);
+    rule("Change who is paid", false);
+
+    const lim = $("#limits");
+    lim.replaceChildren();
+    kv(lim, "Per payout", usdc(L.perPayoutMinor, 0) + " USDC");
+    kv(lim, "Per day", usdc(L.perDayMinor, 0) + " USDC");
+    kv(lim, "Per read", dollars(L.perReadMinor));
+    kv(lim, "Slippage", "max " + pct(L.maxSlippageBps));
+    kv(lim, "Repeat input", "refused");
+
+    const rf = $("#refusals");
+    rf.replaceChildren();
+    if (!state.refusals?.length) rf.append(el("p", "sub", "Nothing refused yet. Bad signatures, stale results, second runs and text in records that tries to give orders show up here."));
+    for (const d of state.refusals ?? []) {
+      const [ico, tone, title, word] = REFUSALS[d.kind] ?? ["i-warn", "warn", "Refused", d.kind];
+      const row = el("div", "act");
+      const ic = el("span", "ic " + tone);
+      ic.append(icon(ico));
+      const t = el("span");
+      t.append(el("b", null, title), el("span", null, d.summary));
+      row.append(ic, t, el("span", "r " + (tone || "quiet"), word));
+      rf.append(row);
+    }
   }
+
+  /* ---------- Rules ---------- */
 
   function renderRules() {
     const L = state.limits ?? {};
+    $("#role-name").textContent = state.identity?.names?.settler ?? "settler.veyra.eth";
+    $("#role-line").textContent = state.identity?.settlerAddress ? "It can pay you and nothing else." : "It can pay you and nothing else. The contract is not deployed yet.";
     const caps = $("#caps");
     caps.replaceChildren();
-    const cap = (k, v, i) => { const c = el("div", "cap"); c.append(el("span", null, k), el("b", "mono", v), el("i", null, i)); caps.append(c); };
-    cap("Per payout", dollars(L.perPayoutMinor), "Above this, the payout waits for review");
-    cap("Per day", dollars(L.perDayMinor), "Across every payout, WAT day");
-    cap("Review window", `${Math.round(Number(L.reviewWindowSec ?? 0) / 60)} min`, "Stop it in Pending, or silence sends it");
-    cap("Per read", dollars(L.perReadMinor), `x402 reads, ${dollars(L.readsPerDayMinor)} a day`);
-    const al = $("#allowed");
-    al.replaceChildren();
-    const perm = (p, ok, title, sub) => { const d = el("div", "perm"); const t = el("span"); t.append(el("b", null, title), el("em", null, sub)); d.append(icon(ok ? "i-yes" : "i-no", "ic " + (ok ? "yes" : "no")), t); p.append(d); };
-    perm(al, true, "Send USDC from the treasury to a resolved creator", "HTS transfer, amount from the share maths only");
-    perm(al, true, "Swap on SaucerSwap", "within the slippage limit, " + (Number(L.maxSlippageBps ?? 0) / 100) + "%");
-    perm(al, true, "Swap on Uniswap v4", "Unichain Sepolia, same slippage limit");
-    perm(al, true, "Write receipts and decisions", "to the Hedera receipts topic");
-    const nv = $("#never");
-    nv.replaceChildren();
-    perm(nv, false, "Call any other contract", "everything off the allowlist reverts");
-    perm(nv, false, "Pick an amount or a recipient", "the agent has no tool for either");
-    perm(nv, false, "Pay the same result twice", "one payout per campaign and creator");
-    perm(nv, false, "Use a result older than " + Math.round(Number(L.replayWindowSec ?? 0) / 60) + " minutes", "stale results are refused");
-    $("#role-line").textContent = state.identity?.settlerAddress ? " holds one role: settle." : " holds one role: settle. The contract is not deployed yet.";
+    const cap = (k, v, i) => { const c = el("div", "cap"); c.append(el("span", null, k), el("b", null, v), el("i", null, i)); caps.append(c); };
+    cap("Per payout", wholeDollars(L.perPayoutMinor), "above this it waits for you");
+    cap("Per day", wholeDollars(L.perDayMinor), "resets midnight WAT");
+    cap("Review window", `${Math.round(Number(L.reviewWindowSec ?? 0) / 60)} min`, "you can stop a payout");
+    const perms = $("#perms");
+    perms.replaceChildren();
+    const perm = (ok, title, sub) => { const d = el("div", "perm"); const t = el("span"); t.append(el("b", null, title), el("em", null, sub)); d.append(icon(ok ? "i-yes" : "i-no", "ic " + (ok ? "yes" : "no")), t); perms.append(d); };
+    perm(true, "Transfer to the address on your name", "HTS transfer, SaucerSwap router, Uniswap v4 router");
+    perm(true, "Pay for the result it reads", `x402, ${dollars(L.perReadMinor)} a read, from its own wallet`);
+    perm(true, "Swap to the coin you asked for", `within your slippage limit, max ${pct(L.maxSlippageBps)}`);
+    perm(true, "Write receipts and decisions", "to the Hedera receipts topic, nothing on your name");
+    perm(false, "Change the amount or the recipient", "both come from the signed result");
+    perm(false, "Call any other contract", "allowlist of three, by function selector");
+    perm(false, "Pay the same result twice", "one payout per campaign and creator");
+    perm(false, `Use a result older than ${Math.round(Number(L.replayWindowSec ?? 0) / 60)} minutes`, "stale results are refused");
+    const sees = $("#sees");
+    sees.replaceChildren();
+    kv(sees, "From Lucel", "one signed result per gig");
+    kv(sees, "Shared database", "none");
+    kv(sees, "Your keys", "never leave your wallet");
+    kv(sees, "Who holds your money", "you do");
   }
 
-  function openModal(label, badge, badgeCls, body) {
-    $("#m-label").textContent = label;
+  /* ---------- Modals ---------- */
+
+  let lastFocus = null;
+  function setBadge(t, c) {
     const b = $("#m-badge");
-    b.hidden = !badge;
-    b.textContent = badge || "";
-    b.className = "mok" + (badgeCls ? " " + badgeCls : "");
+    b.hidden = !t;
+    b.replaceChildren();
+    if (!t) return;
+    if (!c) b.append(icon("i-yes"));
+    b.append(t);
+    b.className = "mok" + (c ? " " + c : "");
+  }
+  function openModal(label, badge, badgeCls, body, wide) {
+    lastFocus = document.activeElement;
+    $("#m-label").textContent = label;
+    setBadge(badge, badgeCls);
     $("#m-body").replaceChildren(...body);
+    $(".mbox").classList.toggle("wide", Boolean(wide));
     $("#modal").hidden = false;
     $("#m-close").focus();
   }
-  const closeModal = () => { $("#modal").hidden = true; };
+  const closeModal = () => { $("#modal").hidden = true; lastFocus?.focus?.(); };
+  const BADGE = { paid: ["Settled", ""], queued: ["In review", "warn"], stopped: ["Stopped", "bad"], failed: ["Failed", "bad"], paying: ["Paying", "warn"] };
 
-  function receipt(p) {
-    const amt = el("div", "mamt", dollars(p.amount_minor));
+  function rows(list) {
+    const dl = el("dl", "mrows");
+    for (const [k, v] of list) {
+      if (v == null) continue;
+      const d = el("div");
+      const dd = el("dd");
+      if (v instanceof Node) dd.append(v); else dd.textContent = v;
+      d.append(el("dt", null, k), dd);
+      dl.append(d);
+    }
+    return dl;
+  }
+
+  function actions(p) {
+    const acts = el("div", "macts");
+    const url = p.transfer_tx ? hashscan("transaction", p.transfer_tx) : p.receipt_topic ? hashscan("topic", p.receipt_topic, p.receipt_seq) : null;
+    if (!url) return acts;
+    const a = link(url, "HashScan", "btn pri");
+    a.append(icon("i-out"));
+    const copy = el("button", "btn ghost", "Copy link");
+    copy.type = "button";
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(url); copy.textContent = "Copied"; } catch { copy.textContent = "Could not copy"; }
+    });
+    acts.append(a, copy);
+    return acts;
+  }
+
+  function receipt(p, secs) {
     const to = el("p", "mto", "to ");
     to.append(el("b", null, p.creator_ens));
-    const rows = el("dl", "mrows");
-    const add = (k, v) => { const d = el("div"); const dd = el("dd"); if (v instanceof Node) dd.append(v); else dd.textContent = v ?? ""; d.append(el("dt", null, k), dd); rows.append(d); };
-    add("Exact amount", usdc(p.amount_minor) + " USDC");
-    add("Views", Number(p.views ?? 0).toLocaleString("en-US"));
-    add("Share", (Number(p.share_bps ?? 0) / 100) + "%");
-    add("Route", p.route);
-    add("Recipient", p.recipient);
-    add("Campaign", p.campaign_id);
-    if (p.transfer_tx) add("Transfer", link(hashscanTx(p.transfer_tx), short(p.transfer_tx)));
-    if (p.swap_tx) add("Swap", link(hashscanTx(p.swap_tx), short(p.swap_tx)));
-    if (p.receipt_topic) add("Receipt", link(hashscanTopic(p.receipt_topic, p.receipt_seq), `${p.receipt_topic} #${p.receipt_seq ?? ""}`));
-    const badge = { paid: ["Paid", ""], queued: ["In review", "warn"], stopped: ["Stopped", "bad"], failed: ["Failed", "bad"], paying: ["Paying", "warn"] }[p.status] || [p.status, ""];
-    const acts = el("div", "macts");
-    const trail = el("button", "btn ghost", "Decision trail");
-    trail.type = "button";
-    trail.addEventListener("click", () => showRun(p.run_id));
-    acts.append(trail);
-    openModal("Receipt", badge[0], badge[1], [amt, to, el("div", "tear"), rows, acts]);
+    if (secs != null) to.append(` · ${secs}s after the views cleared`);
+    else if (p.paid_at) to.append(" · " + when(p.paid_at));
+    const [b, c] = BADGE[p.status] ?? [p.status, "warn"];
+    openModal("Receipt", b, c, [
+      el("div", "mamt", usdc(p.amount_minor) + " USDC"), to, el("div", "tear"),
+      rows([
+        ["Views paid on", num(p.views)],
+        ["Rate and share", `${dollars(p.rate_minor)} CPM · ${pct(p.share_bps)}`],
+        ["Account", p.recipient],
+        ["Route", p.route],
+        ["Input", p.run_id ? resultRef(p) + " · signed" : null],
+        ["Topic", p.receipt_topic ? `${p.receipt_topic} · seq ${p.receipt_seq ?? ""}` : null],
+      ]),
+      actions(p),
+    ]);
+  }
+
+  async function showRun(p) {
+    const x = await runFor(p.run_id);
+    const meta = el("p", "runmeta");
+    meta.append(el("b", null, labelFor(p)), ` · ${day(p.paid_at || p.created_at)} · ${num(p.views)} views`);
+    const ol = el("ol", "steps");
+    (x?.run?.steps ?? []).forEach((s) => ol.append(stepItem(s)));
+    const kids = [meta];
+    if (x?.run?.steps?.length) kids.push(ol); else kids.push(el("p", "sub", "The steps for this run were not kept."));
+    const decisions = (x?.decisions ?? []).map((d) => [d.kind.replace("_", " "), d.hcs_seq && x.topic ? link(hashscan("topic", x.topic, d.hcs_seq), d.summary) : d.summary]);
+    const [b, c] = BADGE[p.status] ?? [p.status, "warn"];
+    kids.push(el("div", "tear"), rows([["Paid", usdc(p.amount_minor) + " USDC"], ["Route", p.route], ["Receipt", p.receipt_topic ? `topic ${p.receipt_topic}` : null], ...decisions]), actions(p));
+    openModal("Agent run", b, c, kids, true);
   }
 
   function confirmStop(p) {
-    const t = el("p", "mto", `Stop the ${dollars(p.amount_minor)} payout to ${p.creator_ens}? It will not be sent, and a second run cannot pay this result.`);
+    const t = el("p", "mto", `Stop the ${usdc(p.amount_minor)} USDC payout to ${p.creator_ens}? It will not be sent, and a second run cannot pay this result.`);
     const acts = el("div", "macts");
     const keep = el("button", "btn ghost", "Keep it");
     keep.type = "button";
     keep.addEventListener("click", closeModal);
-    const stop = el("button", "btn stop", `Stop ${dollars(p.amount_minor)}`);
+    const stop = el("button", "btn stop", `Stop ${usdc(p.amount_minor)} USDC`);
     stop.type = "button";
     stop.addEventListener("click", async () => {
       stop.disabled = true;
@@ -314,75 +640,86 @@
     openModal("Stop payout", null, null, [t, acts]);
   }
 
-  function stepsView() {
-    const ul = el("ol", "steps");
-    const byKey = new Map();
-    const put = (s) => {
-      let li = byKey.get(s.key);
-      if (!li) { li = el("li"); byKey.set(s.key, li); ul.append(li); }
-      li.className = s.state;
-      li.replaceChildren(el("span", "d"), el("b", null, s.label), el("span", "t", s.detail));
-    };
-    return { ul, put };
-  }
+  /* ---------- Live run on the Active tab ---------- */
 
+  const STEP_COUNT = 7;
+  let ticker = null;
   async function startRun(name) {
-    const { ul, put } = stepsView();
-    const head = el("p", "mto", "The agent is working. Each step shows as it happens.");
-    openModal("Agent run", "Running", "warn", [head, el("div", "tear"), ul]);
+    if (live && !live.done) return;
+    tab = "active";
+    live = { name, steps: [], progress: 0, line: "Paying Lucel for the signed result.", t0: Date.now(), done: null };
+    render();
+    ticker = setInterval(() => { const c = $("#aclock"); if (c && live && !live.done) c.textContent = ((Date.now() - live.t0) / 1000).toFixed(1) + "s"; }, 100);
     let id;
     try { ({ id } = await api("/runs", { method: "POST", body: JSON.stringify({ fixture: name }) })); }
-    catch (e) { head.textContent = e.message; setBadge("Not started", "bad"); return; }
-    $("#agent-line").textContent = "Settling " + (state.fixtures[name]?.creator ?? "") + ".";
+    catch (e) { finish({ status: "refused", message: e.message }); return; }
     const es = new EventSource(`/agent/runs/${id}/events`);
-    es.addEventListener("step", (e) => put(JSON.parse(e.data)));
-    es.addEventListener("done", (e) => {
-      es.close();
-      const o = JSON.parse(e.data);
-      const m = { paid: ["Paid", "", "Paid. The receipt is on Hedera."], queued: ["In review", "warn", "Above the per payout ceiling. It waits in Pending, where you can stop it."], replayed: ["Already paid", "warn", "This result was paid before. Nothing new was sent."], refused: ["Refused", "bad", o.message || "Refused. No money moved."] }[o.status] || ["Done", "", ""];
-      setBadge(m[0], m[1]);
-      head.textContent = m[2];
-      $("#agent-line").textContent = "Ready.";
-      refresh();
+    es.addEventListener("step", (e) => {
+      const s = JSON.parse(e.data);
+      const i = live.steps.findIndex((x) => x.key === s.key);
+      if (i >= 0) live.steps[i] = s; else live.steps.push(s);
+      live.line = s.label + (s.detail ? ". " + s.detail : "");
+      live.progress = Math.min(0.95, live.steps.filter((x) => x.state === "done").length / STEP_COUNT);
+      if (view === "payouts" && tab === "active") renderPayouts();
+      renderChrome();
     });
-    es.onerror = () => { es.close(); };
+    es.addEventListener("done", (e) => { es.close(); finish(JSON.parse(e.data)); });
+    es.onerror = () => { es.close(); if (!live.done) finish({ status: "refused", message: "Lost the connection to the agent." }); };
   }
-  const setBadge = (t, c) => { const b = $("#m-badge"); b.hidden = false; b.textContent = t; b.className = "mok" + (c ? " " + c : ""); };
 
-  async function showRun(runId) {
-    if (!runId) return;
-    try {
-      const { run, decisions, topic } = await api(`/runs/${encodeURIComponent(runId)}`);
-      const { ul, put } = stepsView();
-      (run.steps ?? []).forEach(put);
-      const rows = el("dl", "mrows");
-      for (const d of decisions) {
-        const div = el("div");
-        const dd = el("dd");
-        dd.append(d.hcs_seq && topic ? link(hashscanTopic(topic, d.hcs_seq), d.summary) : document.createTextNode(d.summary));
-        div.append(el("dt", null, d.kind.replace("_", " ")), dd);
-        rows.append(div);
-      }
-      openModal("Decision trail", run.status, "", [ul, el("div", "tear"), rows]);
-    } catch (e) {
-      openModal("Decision trail", null, null, [el("p", "mto", e.message)]);
+  async function finish(o) {
+    clearInterval(ticker);
+    live.t1 = Date.now();
+    const lines = { paid: "Paid. The receipt is on Hedera.", queued: "Above the per payout limit. It waits in Pending, where you can stop it.", replayed: "This result was paid before. Nothing new was sent.", refused: o.message || "Refused. No money moved." };
+    live.line = lines[o.status] ?? o.message ?? "Done.";
+    live.done = o;
+    if (["paid", "queued", "replayed"].includes(o.status)) live.progress = 1;
+    await refresh();
+    const f = state.fixtures?.[live.name];
+    live.payout = (f && payoutFor(f)) ?? null;
+    render();
+    if (live.payout && o.status === "paid") {
+      climb(live.name, live.payout);
+      receipt(live.payout, Math.max(1, Math.round((live.t1 - live.t0) / 1000)));
     }
+  }
+
+  // The verified count and the amount climb to their final figures once the result is in.
+  function climb(name, p) {
+    const vEl = $("#vviews-" + name), oEl = $("#owed-" + name), bar = $("#mbar-" + name);
+    if (!vEl || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const views = Number(p.views ?? 0), owed = toBig(p.amount_minor);
+    const s0 = performance.now(), dur = 1400;
+    const step = (now) => {
+      const t = Math.min(1, (now - s0) / dur), e = 1 - Math.pow(1 - t, 3);
+      vEl.textContent = num(Math.floor(views * e));
+      if (oEl) oEl.textContent = usdc((owed * BigInt(Math.round(e * 1000))) / 1000n) + " USDC";
+      if (bar) bar.style.width = Math.round(e * 100) + "%";
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     $("#connect").addEventListener("click", connect);
-    $("#demo").addEventListener("click", () => enter({ label: "enzo.eth", sub: "demo" }));
+    $("#demo").addEventListener("click", () => enter({ label: "enzo.eth", name: "Enzo" }));
     $("#leave").addEventListener("click", leave);
+    $("#bell").addEventListener("click", () => {
+      if (groups().pending.length) { tab = "pending"; go("payouts"); } else go("agent");
+    });
     $$("nav button").forEach((b) => b.addEventListener("click", () => go(b.getAttribute("data-view"))));
     $$(".tab").forEach((b) => b.addEventListener("click", () => { tab = b.getAttribute("data-tab"); render(); }));
     $$(".wsw button").forEach((b) => b.addEventListener("click", () => { unit = b.getAttribute("data-unit"); render(); }));
     $("#m-close").addEventListener("click", closeModal);
     $("#modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeModal(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").hidden) closeModal(); });
     window.addEventListener("hashchange", () => who && go(location.hash.slice(1)));
     const saved = sessionStorage.getItem("veyra.who");
-    if (saved) { try { enter(JSON.parse(saved)); return; } catch { sessionStorage.removeItem("veyra.who"); } }
+    if (saved) {
+      try { const w = JSON.parse(saved); if (!w.name) w.name = w.label === "enzo.eth" ? "Enzo" : "Your wallet"; enter(w); return; }
+      catch { sessionStorage.removeItem("veyra.who"); }
+    }
     $("#gate").hidden = false;
   });
-  setInterval(() => { if (who && !document.hidden) refresh(); }, 15000);
+  setInterval(() => { if (who && !document.hidden && !(live && !live.done)) refresh(); }, 15000);
 })();
