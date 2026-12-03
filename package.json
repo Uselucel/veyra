@@ -14,7 +14,8 @@
     "test": "vitest run",
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:addresses": "node scripts/check-addresses.mjs",
-    "migrate": "node scripts/migrate.mjs"
+    "migrate": "node scripts/migrate.mjs",
+    "keys": "node scripts/keys.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -27,6 +28,7 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",
+    "viem": "^2.58.8",
     "vitest": "^5.1.2"
   }
 }
