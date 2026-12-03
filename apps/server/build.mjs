@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { cpSync, mkdirSync, rmSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { execSync } from "node:child_process";
@@ -44,5 +44,8 @@ cpSync(join(root, "scripts/migrate.mjs"), join(out, "migrate.mjs"));
 
 const rev = (() => { try { return execSync("git rev-parse --short HEAD", { cwd: root }).toString().trim(); } catch { return "dev"; } })();
 writeFileSync(join(out, "REVISION"), rev + "\n");
+// Stamp the revision on asset links so the CDN never serves last deploy's script or styles.
+const page = readFileSync(join(out, "public/index.html"), "utf8").replace(/(\/assets\/[\w.-]+\.(?:css|js))"/g, `$1?v=${rev}"`);
+writeFileSync(join(out, "public/index.html"), page);
 writeFileSync(join(out, "package.json"), JSON.stringify({ name: "veyra-app", private: true, main: "app.cjs", dependencies: { pg: "^8.23.1" } }, null, 2) + "\n");
 console.log(`dist ready (${rev}): ${readdirSync(out).join(", ")}`);
