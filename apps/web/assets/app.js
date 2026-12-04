@@ -112,7 +112,7 @@
 
   async function connect() {
     const hint = $("#gate-hint");
-    if (!window.ethereum) { hint.textContent = "No wallet found in this browser. You can still look around as enzo.eth."; return; }
+    if (!window.ethereum) { hint.textContent = "No wallet found in this browser."; return; }
     try {
       const [addr] = await window.ethereum.request({ method: "eth_requestAccounts" });
       if (!addr) throw new Error();
@@ -702,7 +702,12 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     $("#connect").addEventListener("click", connect);
-    $("#demo").addEventListener("click", () => enter({ label: "enzo.eth", name: "Enzo" }));
+    // TODO(PRD 2): Lucel has no session bridge to Veyra yet, so email, passkey and Google sign in on lucel.co itself.
+    $("#signin").addEventListener("submit", (e) => {
+      e.preventDefault();
+      $("#gate-hint").textContent = "Opening Lucel sign-in.";
+      location.href = "https://lucel.co/login";
+    });
     $("#leave").addEventListener("click", leave);
     $("#bell").addEventListener("click", () => {
       if (groups().pending.length) { tab = "pending"; go("payouts"); } else go("agent");
@@ -716,7 +721,7 @@
     window.addEventListener("hashchange", () => who && go(location.hash.slice(1)));
     const saved = sessionStorage.getItem("veyra.who");
     if (saved) {
-      try { const w = JSON.parse(saved); if (!w.name) w.name = w.label === "enzo.eth" ? "Enzo" : "Your wallet"; enter(w); return; }
+      try { const w = JSON.parse(saved); if (w.address) { enter(w); return; } sessionStorage.removeItem("veyra.who"); }
       catch { sessionStorage.removeItem("veyra.who"); }
     }
     $("#gate").hidden = false;
