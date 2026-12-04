@@ -10,7 +10,7 @@
 <script src="/assets/app.js" defer></script>
 </head>
 <body>
-<!-- lucide-sprite banknote hourglass file-check send landmark wallet external-link copy -->
+<!-- lucide-sprite banknote hourglass file-check send landmark wallet external-link copy bot shield-alert shield-check check x ban eye key-round id-card radio-tower gauge calendar-clock timer coins database lock repeat octagon-x circle-alert search-x -->
 <svg width="0" height="0" class="sr" aria-hidden="true">
   <symbol id="i-pay" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m3 11 18-8-8 18-2-8Z"/></symbol>
   <symbol id="i-wal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="3"/><path d="M2.5 10h19"/></g></symbol>
@@ -127,30 +127,27 @@
 
     <section data-screen="agent" hidden>
       <div class="card">
-        <div class="ch"><svg class="mk" aria-hidden="true"><use href="#m-ens"/></svg><h2>Agent identity</h2><span class="r">read live from ENS on Sepolia</span></div>
+        <div class="ch"><span class="icc p"><svg aria-hidden="true"><use href="#l-bot"/></svg></span><h2>Who the agent is</h2><span class="r">read live from ENS on Sepolia</span></div>
         <div id="identity"></div>
-        <p class="sub" id="identity-note"></p>
-      </div>
-      <div class="g2 even">
-        <div class="card"><div class="ch"><h2>What it may do</h2></div><div id="may"></div>
-          <p class="sub">Amount and recipient are fixed in code before the agent sees them. It cannot talk its way past that.</p></div>
-        <div class="card"><div class="ch"><h2>Limits</h2></div><div id="limits"></div></div>
       </div>
       <div class="card">
-        <div class="ch"><h2>Refusals</h2><span class="r">latest</span></div>
+        <div class="ch"><span class="icc a"><svg aria-hidden="true"><use href="#l-shield-alert"/></svg></span><h2>What it turned down</h2><span class="r">latest first</span></div>
         <div id="refusals"></div>
       </div>
     </section>
 
     <section data-screen="rules" hidden>
-      <div class="role"><svg aria-hidden="true"><use href="#i-rule"/></svg><span><b id="role-name"></b> holds one role. <span id="role-line">It can pay creators and nothing else.</span></span></div>
-      <div class="caps" id="caps"></div>
-      <div class="card">
-        <div class="ch"><h2>What it may do</h2><span class="r">on-chain, enforced</span></div>
-        <div id="perms"></div>
+      <div class="card role">
+        <span class="icc p"><svg aria-hidden="true"><use href="#l-shield-check"/></svg></span>
+        <div><h2 id="role-name"></h2><p id="role-line">Holds one role. It can pay creators and nothing else.</p></div>
+      </div>
+      <div class="tiles" id="caps"></div>
+      <div class="g2 even">
+        <div class="card"><div class="ch"><span class="icc m"><svg aria-hidden="true"><use href="#l-check"/></svg></span><h2>What it may do</h2><span class="r">enforced on chain</span></div><div id="perms-yes"></div></div>
+        <div class="card"><div class="ch"><span class="icc n"><svg aria-hidden="true"><use href="#l-ban"/></svg></span><h2>What it may not do</h2><span class="r">reverts at the contract</span></div><div id="perms-no"></div></div>
       </div>
       <div class="card">
-        <div class="ch"><h2>What it may see</h2></div>
+        <div class="ch"><span class="icc n"><svg aria-hidden="true"><use href="#l-eye"/></svg></span><h2>What it can see</h2></div>
         <div id="sees"></div>
       </div>
     </section>

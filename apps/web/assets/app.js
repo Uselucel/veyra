@@ -550,55 +550,52 @@
 
   /* ---------- Agent ---------- */
 
-  const REFUSALS = {
-    injection_ignored: ["i-no", "bad", "Instruction found inside a profile record", "blocked"],
-    refused: ["i-warn", "warn", "Refused before paying", "refused"],
-    replayed: ["i-again", "", "Same gig sent twice", "ignored"],
-    stopped: ["i-stop", "", "Stopped in review", "stopped"],
-  };
+  // One row shape for lists: a tinted chip, a title, one plain line, and something on the right.
+  function line(parent, tone, ico, title, text, right) {
+    const d = el("div", "act");
+    const c = el("span", "ict " + tone);
+    c.append(icon("l-" + ico));
+    const t = el("span");
+    t.append(el("b", null, title));
+    if (text) t.append(el("span", null, text));
+    d.append(c, t);
+    if (right != null) d.append(right instanceof Node ? wrap("r", right) : el("span", "r", right));
+    parent.append(d);
+    return d;
+  }
+  const word = (text, tone) => el("span", "word" + (tone ? " " + tone : ""), text);
+
+  function refusal(d) {
+    const s = d.summary ?? "";
+    if (d.kind === "injection_ignored") return ["octagon-x", "Instruction hidden in a record", "blocked", "bad"];
+    if (d.kind === "replayed") return ["repeat", "Same gig sent twice", "ignored", ""];
+    if (d.kind === "stopped") return ["octagon-x", "Stopped in review", "stopped", ""];
+    if (/read ceiling/.test(s)) return ["gauge", "Read price above its ceiling", "refused", "warn"];
+    if (/enough USDC/.test(s)) return ["coins", "Its wallet was short of USDC", "refused", "warn"];
+    if (/answered 404/.test(s)) return ["search-x", "No signed result for that gig", "refused", "warn"];
+    if (/signature/i.test(s)) return ["key-round", "Result not signed by the verifier", "blocked", "bad"];
+    if (/stale|older/i.test(s)) return ["timer", "Result too old to trust", "refused", "warn"];
+    return ["circle-alert", "Refused before paying", "refused", "warn"];
+  }
 
   function renderAgent() {
     const id = state.identity ?? {};
     const n = id.names ?? {};
-    const L = state.limits ?? {};
     const box = $("#identity");
     box.replaceChildren();
-    kv(box, "Agent", n.settler);
-    kv(box, "Treasury", n.treasury);
-    kv(box, "Verifier", n.verifier);
-    kv(box, "Hedera account it operates", acctLink(id.agentAccount));
-    kv(box, "Registry entry", id.registryEntry);
-    kv(box, "Reachable at", id.mcpEndpoint);
-    $("#identity-note").textContent = id.agentContext || "Three names under veyra.eth: the agent that decides, the account money leaves from, and the key that signs every result.";
-
-    const may = $("#may");
-    may.replaceChildren();
-    const rule = (k, ok) => kv(may, k, el("span", "chip", ok ? "allowed" : "never"));
-    rule("Choose the route", true);
-    rule("Swap to your coin", true);
-    rule("Change the amount", false);
-    rule("Change who is paid", false);
-
-    const lim = $("#limits");
-    lim.replaceChildren();
-    kv(lim, "Per payout", usdc(L.perPayoutMinor, 0) + " USDC");
-    kv(lim, "Per day", usdc(L.perDayMinor, 0) + " USDC");
-    kv(lim, "Per read", dollars(L.perReadMinor));
-    kv(lim, "Slippage", "max " + pct(L.maxSlippageBps));
-    kv(lim, "Repeat input", "refused");
+    line(box, "p", "bot", n.settler ?? "settler.veyra.eth", "Decides the route for each payout. Code fixes the amount and who is paid.", word("agent"));
+    line(box, "n", "landmark", n.treasury ?? "treasury.veyra.eth", "The only account that pays creators.", acctLink(id.treasuryAccount) ?? word("not set up"));
+    line(box, "n", "wallet", "Its own wallet", "Pays for each signed result it reads.", acctLink(id.agentAccount) ?? word("not set up"));
+    line(box, "n", "key-round", n.verifier ?? "verifier.veyra.eth", "The key that signs every result from Lucel.", word(short(id.verifierAddress) || "not set"));
+    if (id.registryEntry) line(box, "n", "id-card", "Registry entry", "ERC-8004, so the name and the registry confirm each other.", word(id.registryEntry));
+    if (id.mcpEndpoint) line(box, "n", "radio-tower", "Reachable at", "Other agents can ask it to settle.", word(id.mcpEndpoint));
 
     const rf = $("#refusals");
     rf.replaceChildren();
-    if (!state.refusals?.length) rf.append(el("p", "sub", "Nothing refused yet. Bad signatures, stale results, second runs and text in records that tries to give orders show up here."));
+    if (!state.refusals?.length) rf.append(el("p", "sub", "Nothing turned down yet."));
     for (const d of state.refusals ?? []) {
-      const [ico, tone, title, word] = REFUSALS[d.kind] ?? ["i-warn", "warn", "Refused", d.kind];
-      const row = el("div", "act");
-      const ic = el("span", "ic " + tone);
-      ic.append(icon(ico));
-      const t = el("span");
-      t.append(el("b", null, title), el("span", null, d.summary));
-      row.append(ic, t, el("span", "r " + (tone || "quiet"), word));
-      rf.append(row);
+      const [ico, title, w, tone] = refusal(d);
+      line(rf, tone === "warn" ? "a" : "n", ico, title, d.summary, word(w, tone));
     }
   }
 
@@ -607,30 +604,41 @@
   function renderRules() {
     const L = state.limits ?? {};
     $("#role-name").textContent = state.identity?.names?.settler ?? "settler.veyra.eth";
-    $("#role-line").textContent = state.identity?.settlerAddress ? "It can pay you and nothing else." : "It can pay you and nothing else. The contract is not deployed yet.";
+    $("#role-line").textContent = "Holds one role. It can pay creators and nothing else." + (state.identity?.settlerAddress ? "" : " The contract is not deployed yet.");
     const caps = $("#caps");
     caps.replaceChildren();
-    const cap = (k, v, i) => { const c = el("div", "cap"); c.append(el("span", null, k), el("b", null, v), el("i", null, i)); caps.append(c); };
-    cap("Per payout", wholeDollars(L.perPayoutMinor), "above this it waits for you");
-    cap("Per day", wholeDollars(L.perDayMinor), "resets midnight WAT");
-    cap("Review window", `${Math.round(Number(L.reviewWindowSec ?? 0) / 60)} min`, "you can stop a payout");
-    const perms = $("#perms");
-    perms.replaceChildren();
-    const perm = (ok, title, sub) => { const d = el("div", "perm"); const t = el("span"); t.append(el("b", null, title), el("em", null, sub)); d.append(icon(ok ? "i-yes" : "i-no", "ic " + (ok ? "yes" : "no")), t); perms.append(d); };
-    perm(true, "Transfer to the address on your name", "HTS transfer, SaucerSwap router, Uniswap v4 router");
-    perm(true, "Pay for the result it reads", `x402, ${dollars(L.perReadMinor)} a read, from its own wallet`);
-    perm(true, "Swap to the coin you asked for", `within your slippage limit, max ${pct(L.maxSlippageBps)}`);
-    perm(true, "Write receipts and decisions", "to the Hedera receipts topic, nothing on your name");
-    perm(false, "Change the amount or the recipient", "both come from the signed result");
-    perm(false, "Call any other contract", "allowlist of three, by function selector");
-    perm(false, "Pay the same result twice", "one payout per campaign and creator");
-    perm(false, `Use a result older than ${Math.round(Number(L.replayWindowSec ?? 0) / 60)} minutes`, "stale results are refused");
+    const cap = (tone, ico, k, v, i) => {
+      const d = el("div", "tile");
+      const c = el("span", "ict " + tone);
+      c.append(icon("l-" + ico));
+      const t = el("div");
+      t.append(el("span", null, k), el("b", null, v), el("i", null, i));
+      d.append(c, t);
+      caps.append(d);
+    };
+    cap("p", "gauge", "Per payout", wholeDollars(L.perPayoutMinor), "above this it waits for you");
+    cap("p", "calendar-clock", "Per day", wholeDollars(L.perDayMinor), "resets midnight WAT");
+    cap("a", "timer", "Review window", `${Math.round(Number(L.reviewWindowSec ?? 0) / 60)} min`, "you can stop a payout");
+
+    const mark = (ok) => { const m = el("span", "pm " + (ok ? "yes" : "no")); m.append(icon(ok ? "l-check" : "l-x")); return m; };
+    const perm = (box, ok, title, sub) => { const d = el("div", "perm"); const t = el("span"); t.append(el("b", null, title), el("em", null, sub)); d.append(mark(ok), t); box.append(d); };
+    const yes = $("#perms-yes"), no = $("#perms-no");
+    yes.replaceChildren();
+    no.replaceChildren();
+    perm(yes, true, "Pay the address on your name", "HTS transfer, or a swap through SaucerSwap or Uniswap v4");
+    perm(yes, true, "Pay for the result it reads", `x402, ${dollars(L.perReadMinor)} a read, from its own wallet`);
+    perm(yes, true, "Swap to the coin you asked for", `slippage at most ${pct(L.maxSlippageBps)}`);
+    perm(yes, true, "Write receipts and decisions", "to a public Hedera topic");
+    perm(no, false, "Change the amount or who is paid", "both come from the signed result");
+    perm(no, false, "Call any other contract", "three routers, by function selector");
+    perm(no, false, "Pay the same result twice", "one payout per gig and creator");
+    perm(no, false, `Use a result older than ${Math.round(Number(L.replayWindowSec ?? 0) / 60)} minutes`, "stale results are refused");
+
     const sees = $("#sees");
     sees.replaceChildren();
-    kv(sees, "From Lucel", "one signed result per gig");
-    kv(sees, "Shared database", "none");
-    kv(sees, "Your keys", "never leave your wallet");
-    kv(sees, "Who holds your money", "you do");
+    line(sees, "n", "file-check", "One signed result per gig", "Views, rate and share from Lucel, signed by the verifier.", word("reads"));
+    line(sees, "n", "database", "No shared database", "It cannot look up anything else about you.", word("none"));
+    line(sees, "n", "lock", "Your keys and your money", "Both stay in your wallet. It holds no allowance on it.", word("never"));
   }
 
   /* ---------- Modals ---------- */

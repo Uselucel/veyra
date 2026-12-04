@@ -53,7 +53,12 @@ agent.get("/state", async (c) => {
     ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts where run_id = any($1) or status = 'queued' order by created_at desc", [runIds]).catch(() => [])
     : [];
   const refusals = pool
-    ? await q("select kind, summary, created_at from decisions where kind in ('refused','injection_ignored','replayed','stopped') order by id desc limit 6").catch(() => [])
+    ? await q(
+        `select kind, summary, created_at from (
+           select distinct on (kind, summary) kind, summary, created_at, id from decisions
+           where kind in ('refused','injection_ignored','replayed','stopped') order by kind, summary, id desc
+         ) d order by id desc limit 5`,
+      ).catch(() => [])
     : [];
   return c.json(
     serialize({
