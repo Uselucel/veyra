@@ -17,9 +17,6 @@ h2,h3{letter-spacing:-.01em}
 .gate .logo img{height:22px;width:auto}
 .vt{font-family:"IBM Plex Mono",monospace;font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--subtle);border:1px solid var(--line);border-radius:var(--pill);padding:4px 8px}
 .gate h2{font-size:21px;font-weight:700;margin-top:18px}
-.lab{display:block;font-size:13px;font-weight:700;margin:18px 0 7px}
-.inp{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03);padding:0 14px;color:var(--fg);font:inherit;font-size:15px}
-.inp:focus{outline:none;border-color:var(--acc)}
 .hint{font-size:12.5px;color:var(--subtle);margin-top:8px}
 .pk{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--acc2);margin-top:14px}
 .pk svg{width:15px;height:15px}
@@ -27,7 +24,6 @@ h2,h3{letter-spacing:-.01em}
 .keep input{appearance:none;width:17px;height:17px;border-radius:5px;border:1px solid var(--line);background:rgba(255,255,255,.04);flex:none;margin:0;display:grid;place-items:center;cursor:pointer}
 .keep input:checked{background:var(--acc);border-color:var(--acc)}
 .keep input:checked:after{content:"";width:8px;height:4px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
-.full{width:100%;margin-top:16px}
 .or{display:flex;align-items:center;gap:12px;margin:18px 0 4px;color:var(--subtle);font-size:12.5px}
 .or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
 .sso{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:10px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.02);cursor:pointer;font-size:14.5px;font-weight:600;color:var(--fg)}
