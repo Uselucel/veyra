@@ -1,10 +1,3 @@
-:root{
- /* Lucel tokens (packages/ui tokens.ts, dark mode). Nothing below this block uses a colour value directly. */
- --bg:#0B0A10;--surface:#16141E;--hover:#1E1B29;--line:#24212E;--tile:#2A2638;
- --fg:#F2F0F7;--fg-muted:#CFCBDB;--fg-subtle:#9C98AB;
- --signature:#8B3DFF;--on-signature:#FFFFFF;--link:#C4A3FF;
- --mint:#00C46A;--amber:#FFB224;--live:#FF3B30;--ink:#0B0A10;--white:#FFFFFF;
- --pill:999px;--rc:18px;color-scheme:dark}
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
 svg{display:block}a{color:inherit;text-decoration:none}button{font:inherit;color:inherit}
@@ -309,10 +302,3 @@ main>section{display:flex;flex-direction:column;gap:16px}
 @media(max-width:900px){.tiles{grid-template-columns:1fr}}
 .prose{max-width:68ch;font-size:14px;line-height:1.6;color:var(--fg-muted)}
 [data-screen="paper"] .card+.card,[data-screen="paper"] .g2{margin-top:16px}
-.wptop{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1120px;margin:0 auto;padding:22px 28px 0}
-.wptop .logo{display:flex;align-items:center;gap:10px}
-.wptop .logo img{height:20px;width:auto}
-.wpback{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--link)}
-.wpback:hover{text-decoration:underline}
-.wpback svg{width:14px;height:14px}
-.wp main{margin:0 auto;padding-top:28px}
