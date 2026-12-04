@@ -75,6 +75,18 @@
   };
   const avatar = (img, handle) => { img.alt = ""; avatarSeed(handle).then((s) => { img.src = `https://lucel.co/api/avatar/${s}.svg`; }); return img; };
   const avatarImg = (handle, size) => { const i = el("img", "av"); i.width = size; i.height = size; return avatar(i, handle); };
+  const PLATFORMS = { x: "X", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok" };
+  const lead = (handle, platform) => {
+    const s = el("span", "lead");
+    s.append(avatarImg(handle, 34));
+    if (PLATFORMS[platform]) {
+      const b = el("span", "plat");
+      b.title = PLATFORMS[platform];
+      b.append(icon("p-" + platform));
+      s.append(b);
+    }
+    return s;
+  };
 
   const api = async (path, init) => {
     const r = await fetch("/agent" + path, { headers: { "content-type": "application/json" }, ...init });
@@ -162,7 +174,8 @@
       active: all.filter((g) => g.state === "active"),
       activeCount: all.filter((g) => g.state === "active").length,
       waiting: all.filter((g) => g.state === "active" && !minePayout.get(g.id)).length,
-      open: all.filter((g) => g.state === "open"),
+      open: all.filter((g) => g.state === "open" && g.stage !== "collecting"),
+      collecting: all.filter((g) => g.state === "open" && g.stage === "collecting"),
       pending: (state?.payouts ?? []).filter((x) => x.status === "queued"),
       completed: [...all.filter((g) => g.state === "completed"), ...own],
     };
@@ -379,11 +392,13 @@
     const b = el("button", "row2");
     b.type = "button";
     const t = el("span");
-    const sub = p.status === "queued" ? `Sends ${when(p.release_at)} unless stopped` : [day(p.paid_at || p.created_at), num(p.views) + " views", p.route].filter(Boolean).join(" · ");
+    const plat = PLATFORMS[gigs().find((x) => x.campaign_id === p.campaign_id)?.platform];
+    const sub = p.status === "queued" ? `Sends ${when(p.release_at)} unless stopped` : [plat, day(p.paid_at || p.created_at), num(p.views) + " views", p.route].filter(Boolean).join(" · ");
     t.append(el("b", null, labelFor(p)), el("span", null, sub));
     const r = el("span", "r");
     r.append(el("span", "amt", usdc(p.amount_minor) + " USDC"), statusChip(p.status), ...(extra ?? []));
-    b.append(avatarImg(p.creator_ens, 34), t, r);
+    const gig = gigs().find((x) => x.campaign_id === p.campaign_id);
+    b.append(lead(p.creator_ens, gig?.platform), t, r);
     b.addEventListener("click", onClick);
     return b;
   }
@@ -411,7 +426,7 @@
     const g = groups();
     $("#n-active").textContent = g.activeCount;
     $("#n-open").textContent = g.open.length;
-    $("#n-pending").textContent = g.pending.length;
+    $("#n-pending").textContent = g.pending.length + g.collecting.length;
     $("#n-completed").textContent = g.completed.length;
     $$(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab)));
     $("#tiles").replaceChildren(tiles(g));
@@ -440,12 +455,10 @@
         const p = payoutFor(gig);
         const b = el("div", "row2");
         const t = el("span");
-        t.append(el("b", null, `${gig.brand}, ${gig.title}`), el("span", null, `${dollars(gig.rate_minor)} CPM · ${pct(gig.share_bps)} to you · ${num(gig.verified_views)} views · ${gig.closes ?? ""}`));
+        t.append(el("b", null, `${gig.brand}, ${gig.title}`), el("span", null, [PLATFORMS[gig.platform], `${dollars(gig.rate_minor)} CPM`, `${num(gig.verified_views)} views`, gig.closes].filter(Boolean).join(" · ")));
         const r = el("span", "r");
         if (p?.status === "paid") {
           r.append(el("span", "amt", usdc(p.amount_minor) + " USDC"), statusChip("paid"));
-        } else if (gig.stage === "collecting") {
-          r.append(el("span", "chip warn", "collecting"));
         } else {
           r.append(el("span", "amt", usdc(expected(gig)) + " USDC"));
           const go = el("button", "btn ghost sm", "Settle");
@@ -457,15 +470,31 @@
           go.addEventListener("click", () => startRun(gig.id));
           r.append(go);
         }
-        const rb = el("span", "rb", gig.brand.slice(0, 1));
-        b.append(rb, t, r);
+        b.append(lead(gig.creator_ens, gig.platform), t, r);
         card.append(b);
       }
       pane.append(card);
       return;
     }
     if (tab === "pending") {
-      if (!g.pending.length) { pane.append(empty("Nothing waiting", "A payout sits here only if it is above the per payout limit. You can stop it before it sends.")); return; }
+      if (!g.pending.length && !g.collecting.length) { pane.append(empty("Nothing waiting", "A payout sits here only if it is above the per payout limit. You can stop it before it sends.")); return; }
+      if (g.collecting.length) {
+        const cc = el("div", "card");
+        const h = el("div", "ch");
+        h.append(chip("a", "hourglass"), el("h2", null, "Collecting views"), el("span", "r", "settles once the gig closes"));
+        cc.append(h);
+        for (const gig of g.collecting) {
+          const b = el("div", "row2");
+          const t = el("span");
+          t.append(el("b", null, `${gig.brand}, ${gig.title}`), el("span", null, [PLATFORMS[gig.platform], `${num(gig.verified_views)} views so far`, gig.closes].filter(Boolean).join(" · ")));
+          const r = el("span", "r");
+          r.append(el("span", "amt", "about " + usdc(expected(gig)) + " USDC"), word("collecting", "warn"));
+          b.append(lead(gig.creator_ens, gig.platform), t, r);
+          cc.append(b);
+        }
+        pane.append(cc);
+      }
+      if (!g.pending.length) return;
       const card = el("div", "card");
       const ch = el("div", "ch");
       ch.append(chip("a", "hourglass"), el("h2", null, "Waiting"), el("span", "r", "sends on its own unless stopped"));
@@ -489,7 +518,7 @@
       const b = el("div", "row2");
       const t = el("span");
       t.append(el("b", null, `${gig.brand}, ${gig.title}`), el("span", null, `${gig.closes ?? ""} · ${num(gig.verified_views)} views · receipt not written yet`));
-      b.append(el("span", "rb", gig.brand.slice(0, 1)), t);
+      b.append(lead(gig.creator_ens, gig.platform), t);
       card.append(b);
     }
     pane.append(card);

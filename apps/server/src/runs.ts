@@ -17,13 +17,13 @@ const decide = env.ANTHROPIC_API_KEY ? withFallback(makeModelDecider(env.ANTHROP
 export type Gig = {
   id: string; campaign_id: string; creator_ens: string; brand: string; title: string;
   state: "active" | "open" | "completed"; stage: "ready" | "collecting" | null;
-  verified_views: string; rate_minor: string; share_bps: number; closes: string | null;
+  verified_views: string; rate_minor: string; share_bps: number; closes: string | null; platform: "x" | "instagram" | "youtube" | "tiktok";
   post: Record<string, unknown> | null; run_id: string | null; sort: number;
 };
 
 export async function loadGigs(): Promise<Gig[]> {
   if (!pool) return [];
-  return q<Gig>("select id, campaign_id, creator_ens, brand, title, state, stage, verified_views::text, rate_minor::text, share_bps, closes, post, run_id, sort from gigs order by sort");
+  return q<Gig>("select id, campaign_id, creator_ens, brand, title, state, stage, verified_views::text, rate_minor::text, share_bps, closes, platform, post, run_id, sort from gigs order by sort");
 }
 
 const newId = () => `run_${randomBytes(6).toString("hex")}`;
