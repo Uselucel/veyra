@@ -43,7 +43,7 @@ const code = async (p: Promise<unknown> | (() => unknown)) => {
 };
 
 describe("A1 share maths", () => {
-  it("matches the demo fixture: 37,530 views at $2.50 CPM, 70%", () => {
+  it("37,530 views at $2.50 CPM, 70%", () => {
     expect(computeShare(base)).toBe(65_677_500n);
     expect(formatMinor(65_677_500n)).toBe("65.6775");
   });
