@@ -54,7 +54,21 @@ export function createReader(cfg: X402Config) {
       throw new VeyraError("INVALID_INPUT", `Could not fetch the verified result: ${msg}`);
     }
     if (res.status === 402) {
-      throw new VeyraError("OVER_LIMIT", "The result endpoint still asks for payment. Nothing more was paid.", { offered });
+      // A refused payment comes back as 402 with the facilitator's reason in PAYMENT-RESPONSE.
+      const refused = res.headers.get("payment-response");
+      let reason: string | undefined;
+      if (refused) {
+        try {
+          const r = decodePaymentResponseHeader(refused) as { errorReason?: string; errorMessage?: string };
+          reason = r.errorMessage ?? r.errorReason;
+        } catch {
+          reason = undefined;
+        }
+      }
+      if (reason?.startsWith("insufficient_balance")) {
+        throw new VeyraError("OVER_LIMIT", "The agent's wallet does not hold enough USDC to pay for the result. Nothing was paid.", { offered, reason });
+      }
+      throw new VeyraError("OVER_LIMIT", reason ? `The result endpoint refused the payment: ${reason}. Nothing was paid.` : "The result endpoint still asks for payment. Nothing more was paid.", { offered, ...(reason ? { reason } : {}) });
     }
     if (!res.ok) throw new VeyraError("INVALID_INPUT", `The result endpoint answered ${res.status}.`);
     const header = res.headers.get("payment-response") ?? res.headers.get("x-payment-response");
