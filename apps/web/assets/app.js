@@ -25,6 +25,7 @@
     return a;
   };
   const wrap = (cls, ...kids) => { const n = el("div", cls); n.append(...kids); return n; };
+  const chip = (tone, ico) => { const c = el("span", "icc " + tone); c.append(icon("l-" + ico)); return c; };
 
   // Money is integer minor units (6 decimals) end to end.
   const DEC = 6n;
@@ -287,7 +288,7 @@
       r.append(a);
     }
     const ch = el("div", "ch");
-    ch.append(el("h2", null, "Tracked post"), r);
+    ch.append(chip("n", "eye"), el("h2", null, "Tracked post"), r);
     card.append(ch);
     const body = el("div", "post");
     const pav = el("span", "pav");
@@ -327,7 +328,7 @@
     const card = el("div", "card");
     const r = el("span", "r");
     const ch = el("div", "ch");
-    ch.append(el("h2", null, "Agent steps"), r);
+    ch.append(chip("p", "bot"), el("h2", null, "Agent steps"), r);
     const ol = el("ol", "steps");
     card.append(ch, ol);
     if (live?.name === name) {
@@ -348,7 +349,7 @@
     const name = g.id;
     const card = el("div", "card");
     const ch = el("div", "ch");
-    ch.append(el("h2", null, "What you earn"));
+    ch.append(chip("m", "banknote"), el("h2", null, "What you earn"));
     card.append(ch);
     kv(card, "Rate", dollars(p?.rate_minor ?? g.rate_minor) + " CPM");
     kv(card, "Your share", pct(p?.share_bps ?? g.share_bps));
@@ -433,7 +434,7 @@
       if (!g.open.length) { pane.append(empty("No new gigs", "Gigs matched to your audience show here when a brand opens one.")); return; }
       const card = el("div", "card");
       const ch = el("div", "ch");
-      ch.append(el("h2", null, "Your other gigs"), el("span", "r", "settle when a gig closes"));
+      ch.append(chip("p", "megaphone"), el("h2", null, "Ready to settle"), el("span", "r", "settle when a gig closes"));
       card.append(ch);
       for (const gig of g.open) {
         const p = payoutFor(gig);
@@ -467,7 +468,7 @@
       if (!g.pending.length) { pane.append(empty("Nothing waiting", "A payout sits here only if it is above the per payout limit. You can stop it before it sends.")); return; }
       const card = el("div", "card");
       const ch = el("div", "ch");
-      ch.append(el("h2", null, "In review"), el("span", "r", "sends on its own unless stopped"));
+      ch.append(chip("a", "hourglass"), el("h2", null, "Waiting"), el("span", "r", "sends on its own unless stopped"));
       card.append(ch);
       for (const p of g.pending) {
         const stop = el("span", "btn stop sm", "Stop");
@@ -481,7 +482,7 @@
     if (!done.length) { pane.append(empty("No payouts yet", "Settle a gig from the Active tab.")); return; }
     const card = el("div", "card");
     const ch = el("div", "ch");
-    ch.append(el("h2", null, "Settled"), el("span", "r", "tap a row to see the run"));
+    ch.append(chip("m", "circle-check"), el("h2", null, "Settled"), el("span", "r", "tap a row to see the run"));
     card.append(ch);
     for (const [gig, p] of done) {
       if (p) { card.append(payoutRow(p, () => showRun(p))); continue; }
