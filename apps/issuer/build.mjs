@@ -2,6 +2,7 @@ import { build } from "esbuild";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
+import { hederaWeb } from "../../scripts/hedera-web.mjs";
 
 const root = new URL("../..", import.meta.url).pathname;
 const out = join(root, "dist-issuer");
@@ -14,6 +15,7 @@ await build({
   target: "node22",
   format: "cjs",
   outfile: join(out, "app.cjs"),
+  plugins: [hederaWeb(join(root, "apps/issuer"))],
   legalComments: "none",
   logLevel: "warning",
 });

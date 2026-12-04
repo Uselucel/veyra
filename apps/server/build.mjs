@@ -3,10 +3,12 @@ import { cpSync, mkdirSync, rmSync, readdirSync, readFileSync, writeFileSync } f
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { execSync } from "node:child_process";
+import { hederaWeb } from "../../scripts/hedera-web.mjs";
 
 const require = createRequire(import.meta.url);
 const root = new URL("../..", import.meta.url).pathname;
 const out = join(root, "dist");
+const plugins = [hederaWeb(join(root, "packages/hedera"))];
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "public/assets/fonts"), { recursive: true });
@@ -20,6 +22,7 @@ await build({
   outfile: join(out, "app.cjs"),
   // pg probes for an optional native binding it never needs here.
   external: ["pg-native"],
+  plugins,
   legalComments: "none",
   logLevel: "warning",
 });
@@ -32,6 +35,7 @@ await build({
   format: "esm",
   outfile: join(out, "seed-runs.mjs"),
   external: ["pg-native"],
+  plugins,
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
   legalComments: "none",
   logLevel: "warning",
