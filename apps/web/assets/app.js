@@ -512,17 +512,29 @@
     $$(".wsw button").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-unit") === unit)));
     const id = state.identity ?? {};
     const bal = id.treasuryBalance;
-    $("#bal-k").replaceChildren(icon(unit === "crypto" ? "m-usdc" : "i-bank"), unit === "crypto" ? "Treasury, USDC on Hedera" : "Treasury, in dollars");
-    $("#bal").textContent = bal == null ? "Not funded" : unit === "crypto" ? usdc(bal) : dollars(bal);
-    $("#bal-sub").textContent = bal == null ? "The treasury account is not set up yet." : unit === "crypto" ? `${id.names?.treasury ?? "treasury"} · ${id.treasuryAccount ?? ""}` : "USDC counted one to one as dollars";
+    $("#bal-k").replaceChildren(icon("l-wallet"), unit === "crypto" ? "Treasury, USDC on Hedera" : "Treasury, in dollars");
+    $("#bal").textContent = bal == null ? "Not funded" : unit === "crypto" ? usdc(bal) + " USDC" : dollars(bal);
+    $("#bal-name").textContent = id.names?.treasury ?? "treasury";
+    $("#bal-sub").textContent = bal == null ? "Not set up yet" : unit === "crypto" ? id.treasuryAccount ?? "" : `${id.treasuryAccount ?? ""} · USDC counted one to one`;
+    const acts = $("#bal-acts");
+    acts.replaceChildren();
+    if (id.treasuryAccount) {
+      const hs = link(hashscan("account", id.treasuryAccount), "View on HashScan");
+      hs.append(icon("l-external-link"));
+      const cp = el("button", "soft", "Copy account");
+      cp.type = "button";
+      cp.prepend(icon("l-copy"));
+      cp.addEventListener("click", () => navigator.clipboard?.writeText(id.treasuryAccount).then(() => { cp.lastChild.textContent = "Copied"; }));
+      acts.append(hs, cp);
+    }
     const act = $("#activity");
     act.replaceChildren();
     const paid = [...(state.payouts ?? []), ...minePayout.values()].filter((p) => p.status === "paid");
     if (!paid.length) act.append(el("p", "sub", "No payouts have left the treasury yet."));
     for (const p of paid.slice(0, 8)) {
       const d = el("div", "act");
-      const ic = el("span", "ic");
-      ic.append(icon("i-pay"));
+      const ic = el("span", "ict m");
+      ic.append(icon("l-send"));
       const t = el("span");
       t.append(el("b", null, labelFor(p)), el("span", null, `${p.creator_ens} · ${day(p.paid_at)} · ${num(p.views)} verified views`));
       d.append(ic, t, el("span", "r", unit === "crypto" ? usdc(p.amount_minor) + " USDC" : dollars(p.amount_minor)));

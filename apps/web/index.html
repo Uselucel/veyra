@@ -10,7 +10,7 @@
 <script src="/assets/app.js" defer></script>
 </head>
 <body>
-<!-- lucide-sprite banknote hourglass file-check -->
+<!-- lucide-sprite banknote hourglass file-check send landmark wallet external-link copy -->
 <svg width="0" height="0" class="sr" aria-hidden="true">
   <symbol id="i-pay" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m3 11 18-8-8 18-2-8Z"/></symbol>
   <symbol id="i-wal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="3"/><path d="M2.5 10h19"/></g></symbol>
@@ -109,16 +109,19 @@
         <button type="button" data-unit="crypto" aria-pressed="true"><svg aria-hidden="true"><use href="#m-usdc"/></svg>Crypto</button>
         <button type="button" data-unit="fiat" aria-pressed="false"><svg aria-hidden="true"><use href="#i-bank"/></svg>Dollars</button>
       </div>
-      <div class="bal">
-        <span class="k" id="bal-k"></span>
-        <div class="v" id="bal"></div>
-        <div class="s" id="bal-sub"></div>
-      </div>
-      <p class="sub testnet">Every amount here is testnet. No real money moves in this build.</p>
+      <section class="bal" aria-label="Treasury balance">
+        <div class="bal-fig">
+          <span class="k" id="bal-k"></span>
+          <span class="v" id="bal"></span>
+        </div>
+        <div class="bal-who"><b id="bal-name"></b><span id="bal-sub"></span></div>
+        <div class="bal-acts" id="bal-acts"></div>
+        <p class="bal-note">Testnet only. No real money moves in this build.</p>
+      </section>
       <div class="g2">
-        <div class="card"><div class="ch"><h2>Recent payouts</h2><span class="r">from the treasury</span></div><div id="activity"></div></div>
-        <div class="card"><div class="ch"><h2>Accounts</h2><span class="r">on Hedera</span></div><div id="accounts"></div>
-          <p class="sub">The agent and the treasury are different accounts. The agent pays for reads; only the treasury pays creators.</p></div>
+        <div class="card"><div class="ch"><span class="icc m"><svg aria-hidden="true"><use href="#l-send"/></svg></span><h2>Recent payouts</h2><span class="r">from the treasury</span></div><div id="activity"></div></div>
+        <div class="card"><div class="ch"><span class="icc n"><svg aria-hidden="true"><use href="#l-landmark"/></svg></span><h2>Accounts</h2><span class="r">on Hedera</span></div><div id="accounts"></div>
+          <p class="sub">The agent pays for reads. Only the treasury pays creators.</p></div>
       </div>
     </section>
 
