@@ -16,6 +16,9 @@ import { ExactHederaScheme as ServerScheme } from "@x402/hedera/exact/server";
 import { ExactHederaScheme as FacilitatorScheme } from "@x402/hedera/exact/facilitator";
 import { signResult, RESULT_SCHEMA_ID, type UnsignedResult } from "@veyra/core";
 import demo001 from "../../../fixtures/cmp_demo_001.json";
+import demo002 from "../../../fixtures/cmp_demo_002.json";
+import demo004 from "../../../fixtures/cmp_demo_004.json";
+import demo005 from "../../../fixtures/cmp_demo_005.json";
 
 const opt = z.string().trim().min(1).optional().catch(undefined);
 const env = z.object({
@@ -31,7 +34,7 @@ const env = z.object({
 }).parse(process.env);
 
 type Fixture = Omit<UnsignedResult, "schema" | "verifiedAt" | "verifier">;
-const FIXTURES: Record<string, Fixture> = { [demo001.campaignId]: demo001 as Fixture };
+const FIXTURES: Record<string, Fixture> = Object.fromEntries([demo001, demo002, demo004, demo005].map((f) => [f.campaignId, f as Fixture]));
 
 const network = `hedera:${env.HEDERA_NETWORK}` as Network;
 const hex = (k: string) => k.replace(/^0x/, "");

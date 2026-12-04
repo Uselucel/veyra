@@ -1,0 +1,8 @@
+{
+  "campaignId": "cmp_demo_004",
+  "creator": { "ens": "enzo.eth" },
+  "post": { "platform": "x", "url": "https://veyra.lucel.co/demo/cmp_demo_004" },
+  "verifiedViews": 1840,
+  "rate": { "type": "cpm", "amountMinor": 1500000, "currency": "USD", "decimals": 6 },
+  "creatorShareBps": 7000
+}
