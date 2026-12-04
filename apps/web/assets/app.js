@@ -702,6 +702,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     $("#connect").addEventListener("click", connect);
+    $("#guest").addEventListener("click", () => enter({ label: "enzo.eth", name: "Guest", guest: true }));
     // TODO(PRD 2): Lucel has no session bridge to Veyra yet, so email, passkey and Google sign in on lucel.co itself.
     $("#signin").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -721,7 +722,7 @@
     window.addEventListener("hashchange", () => who && go(location.hash.slice(1)));
     const saved = sessionStorage.getItem("veyra.who");
     if (saved) {
-      try { const w = JSON.parse(saved); if (w.address) { enter(w); return; } sessionStorage.removeItem("veyra.who"); }
+      try { const w = JSON.parse(saved); if (w.address || w.guest) { enter(w); return; } sessionStorage.removeItem("veyra.who"); }
       catch { sessionStorage.removeItem("veyra.who"); }
     }
     $("#gate").hidden = false;
