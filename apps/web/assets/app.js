@@ -86,6 +86,7 @@
     wallets: ["Wallets", "Crypto or dollars, you choose"],
     agent: ["Agent", "What it may and may not do"],
     rules: ["Rules", "What the agent may and may not do"],
+    paper: ["Whitepaper", "How settlement works, in plain words"],
   };
 
   function enter(w) {
@@ -123,7 +124,7 @@
   }
 
   function go(v) {
-    if (!["payouts", "wallets", "agent", "rules"].includes(v)) v = "payouts";
+    if (!["payouts", "wallets", "agent", "rules", "paper"].includes(v)) v = "payouts";
     view = v;
     if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
     $$("nav button").forEach((b) => (b.getAttribute("data-view") === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
@@ -133,29 +134,46 @@
   }
 
   async function refresh() {
-    try { state = await api("/state"); } catch { state = state || { payouts: [], refusals: [], fixtures: {}, limits: {}, identity: {} }; }
+    try { state = await api("/state"); } catch { state = state || { payouts: [], refusals: [], gigs: [], limits: {}, identity: {} }; }
+    await loadMine();
     render();
   }
 
-  const payoutFor = (f) => (state?.payouts ?? []).find((p) => p.campaign_id === f.campaignId && p.creator_ens === f.creator && p.status !== "failed");
+  // Runs this visitor started, by gig. Everyone sees the same seeded gigs; only your own runs change your view.
+  const mine = new Map(Object.entries(JSON.parse(sessionStorage.getItem("veyra.mine") || "{}")));
+  const minePayout = new Map();
+  const saveMine = () => sessionStorage.setItem("veyra.mine", JSON.stringify(Object.fromEntries(mine)));
+  async function loadMine() {
+    for (const [gig, runId] of mine) {
+      if (minePayout.has(gig)) continue;
+      const p = await api(`/runs/${encodeURIComponent(runId)}/payout`).catch(() => null);
+      if (p) minePayout.set(gig, p);
+    }
+  }
+  const gigs = () => state?.gigs ?? [];
+  const gigById = (id) => gigs().find((g) => g.id === id);
+  const payoutFor = (g) => (g.state === "completed" ? (state?.payouts ?? []).find((p) => p.run_id === g.run_id) : minePayout.get(g.id)) ?? null;
   const groups = () => {
-    const p = state?.payouts ?? [];
-    const fixtures = Object.entries(state?.fixtures ?? {});
+    const all = gigs();
+    const own = all.filter((g) => g.state !== "completed" && minePayout.get(g.id)?.status === "paid");
     return {
-      active: fixtures,
-      activeCount: fixtures.filter(([, f]) => { const x = payoutFor(f); return !x || x.status === "paying"; }).length,
-      open: [],
-      pending: p.filter((x) => x.status === "queued"),
-      completed: p.filter((x) => ["paid", "stopped", "failed"].includes(x.status)),
+      active: all.filter((g) => g.state === "active"),
+      activeCount: all.filter((g) => g.state === "active").length,
+      waiting: all.filter((g) => g.state === "active" && !minePayout.get(g.id)).length,
+      open: all.filter((g) => g.state === "open"),
+      pending: (state?.payouts ?? []).filter((x) => x.status === "queued"),
+      completed: [...all.filter((g) => g.state === "completed"), ...own],
     };
   };
+  // Display only, same floor maths as compute_share; a payout always uses the signed result.
+  const expected = (g) => (((toBig(g.verified_views) * toBig(g.rate_minor)) / 1000n) * toBig(g.share_bps)) / 10000n;
 
   // The signed-in person's Hedera account: from their own ENS name, or the account their last payout went to.
   const myAccount = () => {
     if (!who || !state) return null;
     const fromEns = state.identity?.creators?.[who.label];
     if (fromEns) return fromEns;
-    return (state.payouts ?? []).find((p) => p.creator_ens === who.label && /^0\.0\.\d+$/.test(p.recipient ?? ""))?.recipient ?? null;
+    return [...(state.payouts ?? []), ...minePayout.values()].find((p) => p.creator_ens === who.label && /^0\.0\.\d+$/.test(p.recipient ?? ""))?.recipient ?? null;
   };
 
   function renderChrome() {
@@ -175,7 +193,7 @@
     const t = TITLES[view];
     if (view === "payouts") {
       $("#ttl").textContent = t;
-      const w = g.activeCount;
+      const w = g.waiting;
       $("#sub").textContent = live && !live.done ? "The agent is settling a gig now" : w ? `${w === 1 ? "One gig" : w + " gigs"} waiting on verification` : "Every gig is settled";
     } else {
       $("#ttl").textContent = t[0];
@@ -199,7 +217,7 @@
   }
 
   const statusChip = (s) => {
-    const map = { paid: ["Settled", "ok"], queued: ["In review", "warn"], stopped: ["Stopped", "bad"], failed: ["Failed", "bad"], paying: ["Paying", "acc"] };
+    const map = { paid: ["Settled", "ok"], queued: ["In review", "warn"], stopped: ["Stopped", "bad"], failed: ["Failed", "bad"], paying: ["Paying", "warn"] };
     const [t, c] = map[s] || [s, ""];
     return el("span", "chip " + c, t);
   };
@@ -256,8 +274,9 @@
 
   const resultRef = (p) => (p?.run_id ?? "").replace(/^run_/, "res_").slice(0, 10);
 
-  function trackedPost(name, f, p) {
-    const post = f.post;
+  function trackedPost(g, p) {
+    const name = g.id;
+    const post = g.post;
     const card = el("div", "card");
     const r = el("span", "r");
     r.append(el("span", "chip acc", p?.run_id ? "signed result · " + resultRef(p) : "signed result · waiting"));
@@ -271,36 +290,39 @@
     card.append(ch);
     const body = el("div", "post");
     const pav = el("span", "pav");
-    pav.append(icon(post?.platform === "x" ? "m-x" : "i-pay"));
+    if (post?.platform === "x") pav.append(icon("m-x")); else pav.textContent = g.brand.slice(0, 1);
     const main = el("div");
     main.style.minWidth = "0";
     const h = el("div", "h2");
-    h.append(el("b", null, post?.account ?? f.label), el("span", "h", [post?.handle, post?.date].filter(Boolean).join(" · ")));
+    h.append(el("b", null, post?.account ?? g.brand), el("span", "h", [post?.handle, post?.date].filter(Boolean).join(" · ") || g.closes || ""));
     main.append(h);
-    if (post?.text) main.append(el("p", null, post.text));
+    main.append(el("p", null, post?.text ?? g.title));
     const stats = el("div", "stats");
-    const vb = el("b", null, num(p?.views ?? 0));
+    const vb = el("b", null, num(p?.views ?? g.verified_views));
     vb.id = "vviews-" + name;
     const st = (b, label) => { const d = el("div"); d.append(b, label); return d; };
-    stats.append(st(vb, "verified views"), st(el("b", null, num(post?.likes)), "likes"), st(el("b", null, num(post?.reposts)), "reposts"));
+    stats.append(st(vb, "verified views"));
+    if (post) stats.append(st(el("b", null, num(post.likes)), "likes"), st(el("b", null, num(post.reposts)), "reposts"));
     main.append(stats);
-    const meter = el("div", "meter");
+    const meter = el("div", "meter" + (p ? " done" : ""));
     const bar = el("i");
     bar.id = "mbar-" + name;
     const running = live?.name === name && !live.done;
-    const progress = running ? live.progress : p ? 1 : 0;
+    const progress = running ? live.progress : p ? 1 : g.stage === "collecting" ? 0 : 1;
     bar.style.width = Math.round(progress * 100) + "%";
     meter.append(bar);
     const lab = el("div", "mlab");
     const where = post?.platform === "x" ? "X" : "the platform";
-    lab.append(el("span", null, running ? "reading the count from " + where : p ? "verified against " + where : "waiting for the gig to close"), el("span", null, Math.round(progress * 100) + "%"));
+    const said = running ? "reading the count from " + where : p ? "verified against " + where : g.stage === "collecting" ? "still collecting views" : "verified, waiting for the agent";
+    lab.append(el("span", null, said), el("span", null, Math.round(progress * 100) + "%"));
     main.append(meter, lab);
     body.append(pav, main);
     card.append(body);
     return card;
   }
 
-  function stepsCard(name, p) {
+  function stepsCard(g, p) {
+    const name = g.id;
     const card = el("div", "card");
     const r = el("span", "r");
     const ch = el("div", "ch");
@@ -321,16 +343,16 @@
     return card;
   }
 
-  function earnCard(name, f, p) {
+  function earnCard(g, p) {
+    const name = g.id;
     const card = el("div", "card");
     const ch = el("div", "ch");
     ch.append(el("h2", null, "What you earn"));
     card.append(ch);
-    const fromResult = () => el("span", null, "from the signed result");
-    kv(card, "Rate", p?.rate_minor != null ? dollars(p.rate_minor) + " CPM" : fromResult(), p?.rate_minor != null ? null : "none");
-    kv(card, "Your share", p?.share_bps != null ? pct(p.share_bps) : fromResult(), p?.share_bps != null ? null : "none");
-    kv(card, "Goes to", p?.recipient && /^0\.0\.\d+$/.test(p.recipient) ? acctNode(p.recipient) : f.creator);
-    const owed = kv(card, p?.status === "paid" ? "Paid" : "Comes to", (p ? usdc(p.amount_minor) : "0.00") + " USDC", "money");
+    kv(card, "Rate", dollars(p?.rate_minor ?? g.rate_minor) + " CPM");
+    kv(card, "Your share", pct(p?.share_bps ?? g.share_bps));
+    kv(card, "Goes to", p?.recipient && /^0\.0\.\d+$/.test(p.recipient) ? acctNode(p.recipient) : g.creator_ens);
+    const owed = kv(card, p?.status === "paid" ? "Paid" : "Comes to", usdc(p ? p.amount_minor : expected(g)) + " USDC", "money");
     owed.querySelector(".v").id = "owed-" + name;
     const running = live?.name === name && !live.done;
     if (!p || p.status === "failed") {
@@ -349,19 +371,30 @@
     return card;
   }
 
-  const labelFor = (p) => Object.values(state.fixtures ?? {}).find((f) => f.campaignId === p.campaign_id)?.label ?? p.campaign_id;
+  const labelFor = (p) => { const g = gigs().find((x) => x.campaign_id === p.campaign_id); return g ? `${g.brand}, ${g.title}` : p.campaign_id; };
 
   function payoutRow(p, onClick, extra) {
     const b = el("button", "row2");
     b.type = "button";
     const t = el("span");
     const sub = p.status === "queued" ? `Sends ${when(p.release_at)} unless stopped` : [day(p.paid_at || p.created_at), num(p.views) + " views", p.route].filter(Boolean).join(" · ");
-    t.append(el("b", null, `${labelFor(p)}, ${p.creator_ens}`), el("span", null, sub));
+    t.append(el("b", null, labelFor(p)), el("span", null, sub));
     const r = el("span", "r");
     r.append(el("span", "amt", usdc(p.amount_minor) + " USDC"), statusChip(p.status), ...(extra ?? []));
     b.append(avatarImg(p.creator_ens, 34), t, r);
     b.addEventListener("click", onClick);
     return b;
+  }
+
+  function tiles(g) {
+    const paid = g.completed.map(payoutFor).filter((p) => p?.status === "paid");
+    const total = paid.reduce((a, p) => a + toBig(p.amount_minor), 0n);
+    const receipts = paid.filter((p) => p.receipt_seq != null).length;
+    const tile = (cls, k, v, i) => { const d = el("div", "tile" + (cls ? " " + cls : "")); d.append(el("span", null, k), el("b", null, v), el("i", null, i)); return d; };
+    return wrap("tiles",
+      tile("mint", "Paid to you", usdc(total) + " USDC", `${paid.length === 1 ? "1 gig" : paid.length + " gigs"} settled`),
+      tile("amber", "Waiting on views", String(g.waiting), g.waiting ? "agent is watching" : "nothing waiting"),
+      tile("", "Receipts written", String(receipts), "public on Hedera"));
   }
 
   function renderPayouts() {
@@ -371,20 +404,50 @@
     $("#n-pending").textContent = g.pending.length;
     $("#n-completed").textContent = g.completed.length;
     $$(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab)));
+    $("#tiles").replaceChildren(tiles(g));
     const pane = $("#pane");
     pane.replaceChildren();
 
     if (tab === "active") {
       pane.append(agentBar());
-      if (!g.active.length) pane.append(empty("No gig is being tracked", "A gig shows here while the agent watches its views."));
-      for (const [name, f] of g.active) {
-        const p = payoutFor(f);
-        pane.append(wrap("g2", wrap("col", trackedPost(name, f, p), stepsCard(name, p)), wrap("col", earnCard(name, f, p))));
+      const shown = [...g.active];
+      const liveGig = live && gigById(live.name);
+      if (liveGig && !shown.includes(liveGig)) shown.unshift(liveGig);
+      if (!shown.length) pane.append(empty("No gig is being tracked", "A gig shows here while the agent watches its views."));
+      for (const gig of shown) {
+        const p = payoutFor(gig);
+        pane.append(wrap("g2", wrap("col", trackedPost(gig, p), stepsCard(gig, p)), wrap("col", earnCard(gig, p))));
       }
       return;
     }
     if (tab === "open") {
-      pane.append(empty("No new gigs", "Gigs matched to your audience show here when a brand opens one."));
+      if (!g.open.length) { pane.append(empty("No new gigs", "Gigs matched to your audience show here when a brand opens one.")); return; }
+      const card = el("div", "card");
+      const ch = el("div", "ch");
+      ch.append(el("h2", null, "Your other gigs"), el("span", "r", "settle when a gig closes"));
+      card.append(ch);
+      for (const gig of g.open) {
+        const p = payoutFor(gig);
+        const b = el("div", "row2");
+        const t = el("span");
+        t.append(el("b", null, `${gig.brand}, ${gig.title}`), el("span", null, `${dollars(gig.rate_minor)} CPM · ${pct(gig.share_bps)} to you · ${num(gig.verified_views)} views · ${gig.closes ?? ""}`));
+        const r = el("span", "r");
+        if (p?.status === "paid") {
+          r.append(el("span", "amt", usdc(p.amount_minor) + " USDC"), statusChip("paid"));
+        } else if (gig.stage === "collecting") {
+          r.append(el("span", "chip warn", "collecting"));
+        } else {
+          r.append(el("span", "amt", usdc(expected(gig)) + " USDC"));
+          const go = el("button", "btn ghost sm", "Settle");
+          go.type = "button";
+          go.addEventListener("click", () => startRun(gig.id));
+          r.append(go);
+        }
+        const rb = el("span", "rb", gig.brand.slice(0, 1));
+        b.append(rb, t, r);
+        card.append(b);
+      }
+      pane.append(card);
       return;
     }
     if (tab === "pending") {
@@ -401,12 +464,20 @@
       pane.append(card);
       return;
     }
-    if (!g.completed.length) { pane.append(empty("No payouts yet", "Settle a gig from the Active tab.")); return; }
+    const done = g.completed.map((gig) => [gig, payoutFor(gig)]);
+    if (!done.length) { pane.append(empty("No payouts yet", "Settle a gig from the Active tab.")); return; }
     const card = el("div", "card");
     const ch = el("div", "ch");
     ch.append(el("h2", null, "Settled"), el("span", "r", "tap a row to see the run"));
     card.append(ch);
-    for (const p of g.completed) card.append(payoutRow(p, () => showRun(p)));
+    for (const [gig, p] of done) {
+      if (p) { card.append(payoutRow(p, () => showRun(p))); continue; }
+      const b = el("div", "row2");
+      const t = el("span");
+      t.append(el("b", null, `${gig.brand}, ${gig.title}`), el("span", null, `${gig.closes ?? ""} · ${num(gig.verified_views)} views · receipt not written yet`));
+      b.append(el("span", "rb", gig.brand.slice(0, 1)), t);
+      card.append(b);
+    }
     pane.append(card);
   }
 
@@ -433,7 +504,7 @@
     $("#bal-sub").textContent = bal == null ? "The treasury account is not set up yet." : unit === "crypto" ? `${id.names?.treasury ?? "treasury"} · ${id.treasuryAccount ?? ""}` : "USDC counted one to one as dollars";
     const act = $("#activity");
     act.replaceChildren();
-    const paid = (state.payouts ?? []).filter((p) => p.status === "paid");
+    const paid = [...(state.payouts ?? []), ...minePayout.values()].filter((p) => p.status === "paid");
     if (!paid.length) act.append(el("p", "sub", "No payouts have left the treasury yet."));
     for (const p of paid.slice(0, 8)) {
       const d = el("div", "act");
@@ -477,7 +548,7 @@
 
     const may = $("#may");
     may.replaceChildren();
-    const rule = (k, ok) => kv(may, k, el("span", "chip " + (ok ? "ok" : ""), ok ? "allowed" : "never"));
+    const rule = (k, ok) => kv(may, k, el("span", "chip", ok ? "allowed" : "never"));
     rule("Choose the route", true);
     rule("Swap to your coin", true);
     rule("Change the amount", false);
@@ -651,8 +722,9 @@
     render();
     ticker = setInterval(() => { const c = $("#aclock"); if (c && live && !live.done) c.textContent = ((Date.now() - live.t0) / 1000).toFixed(1) + "s"; }, 100);
     let id;
-    try { ({ id } = await api("/runs", { method: "POST", body: JSON.stringify({ fixture: name }) })); }
+    try { ({ id } = await api("/runs", { method: "POST", body: JSON.stringify({ gig: name }) })); }
     catch (e) { finish({ status: "refused", message: e.message }); return; }
+    live.runId = id;
     const es = new EventSource(`/agent/runs/${id}/events`);
     es.addEventListener("step", (e) => {
       const s = JSON.parse(e.data);
@@ -674,9 +746,13 @@
     live.line = lines[o.status] ?? o.message ?? "Done.";
     live.done = o;
     if (["paid", "queued", "replayed"].includes(o.status)) live.progress = 1;
+    if (live.runId && ["paid", "queued", "replayed"].includes(o.status)) {
+      mine.set(live.name, live.runId);
+      saveMine();
+      minePayout.delete(live.name);
+    }
     await refresh();
-    const f = state.fixtures?.[live.name];
-    live.payout = (f && payoutFor(f)) ?? null;
+    live.payout = minePayout.get(live.name) ?? null;
     render();
     if (live.payout && o.status === "paid") {
       climb(live.name, live.payout);
