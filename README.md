@@ -8,5 +8,6 @@ Built at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Lucel is the existing produ
 
 - Spec: [docs/PRD.md](docs/PRD.md)
 - How the agent decides: [docs/agent.md](docs/agent.md)
+- The result endpoint: `apps/issuer` serves `https://lucel.co/api/veyra/v1/results/<campaign>?creator=<ens>`. It answers `402` with a USDC price on Hedera, settles the agent's payment itself, and returns the result from `fixtures/` signed by the key at `verifier.veyra.eth`. `pnpm --filter @veyra/issuer account` creates its testnet account.
 
 MIT licensed.
