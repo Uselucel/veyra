@@ -24,6 +24,19 @@ await build({
   logLevel: "warning",
 });
 
+await build({
+  entryPoints: [join(root, "apps/server/src/seed-runs.ts")],
+  bundle: true,
+  platform: "node",
+  target: "node22",
+  format: "esm",
+  outfile: join(out, "seed-runs.mjs"),
+  external: ["pg-native"],
+  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  legalComments: "none",
+  logLevel: "warning",
+});
+
 const web = join(root, "apps/web");
 cpSync(join(web, "index.html"), join(out, "public/index.html"));
 cpSync(join(web, "assets"), join(out, "public/assets"), { recursive: true });
