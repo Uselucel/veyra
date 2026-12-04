@@ -109,6 +109,14 @@ agent.post("/payouts/:key/stop", async (c) => {
   return c.json({ stopped: await stopPayout(key) });
 });
 
+// The payout a run produced or, for a second run on the same result, the one it replayed.
+agent.get("/runs/:id/payout", async (c) => {
+  const id = c.req.param("id");
+  if (!/^run_[0-9a-f]{12}$/.test(id)) return c.json({ error: "not found" }, 404);
+  const [p] = await q("select p.idempotency_key, p.campaign_id, p.creator_ens, p.recipient, p.amount_minor::text, p.route, p.status, p.release_at, p.transfer_tx, p.swap_tx, p.receipt_topic, p.receipt_seq, p.views, p.rate_minor, p.share_bps, p.created_at, p.paid_at, p.run_id from payouts p join runs r on r.idempotency_key = p.idempotency_key where r.id = $1", [id]).catch(() => []);
+  return p ? c.json(serialize(p)) : c.json({ error: "not found" }, 404);
+});
+
 agent.get("/runs/:id", async (c) => {
   const [r] = await q("select id, campaign_id, creator_ens, status, route, amount_minor::text, error_code, error_message, decided_by, steps, created_at, finished_at from runs where id=$1", [c.req.param("id")]).catch(() => []);
   if (!r) return c.json({ error: "not found" }, 404);
