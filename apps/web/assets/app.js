@@ -52,6 +52,7 @@
   };
 
   let state = null, view = "payouts", tab = "active", unit = "crypto", who = null;
+  const GUEST_NO_SETTLE = "Connect a wallet to settle. As a guest you can look at every gig and run, but not start a payout.";
   // The run being watched live on the Active tab.
   let live = null;
   const runCache = new Map();
@@ -358,10 +359,10 @@
     if (!p || p.status === "failed") {
       const b = el("button", "btn pri full");
       b.type = "button";
-      b.disabled = Boolean(running);
+      b.disabled = Boolean(running) || Boolean(who?.guest);
       b.append(running ? "Settling" : "Settle now", icon("i-go"));
       b.addEventListener("click", () => startRun(name));
-      card.append(b, el("p", "sub", "The agent settles on its own when a gig closes."));
+      card.append(b, el("p", "sub", who?.guest ? GUEST_NO_SETTLE : "The agent settles on its own when a gig closes."));
     } else {
       const b = el("button", "btn ghost full", p.status === "queued" ? "In review, see Pending" : "View receipt");
       b.type = "button";
@@ -440,6 +441,10 @@
           r.append(el("span", "amt", usdc(expected(gig)) + " USDC"));
           const go = el("button", "btn ghost sm", "Settle");
           go.type = "button";
+          if (who?.guest) {
+            go.disabled = true;
+            r.append(el("span", "why", "Connect a wallet to settle"));
+          }
           go.addEventListener("click", () => startRun(gig.id));
           r.append(go);
         }
@@ -716,7 +721,7 @@
   const STEP_COUNT = 7;
   let ticker = null;
   async function startRun(name) {
-    if (live && !live.done) return;
+    if (who?.guest || (live && !live.done)) return;
     tab = "active";
     live = { name, steps: [], progress: 0, line: "Paying Lucel for the signed result.", t0: Date.now(), done: null };
     render();
