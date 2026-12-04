@@ -135,7 +135,7 @@ main>section{display:flex;flex-direction:column;gap:16px}
 .row2 b{display:block;font-size:14.5px}
 .row2 span span{display:block;font-size:12.5px;color:var(--subtle)}
 .row2 .r{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none}
-.amt{font-family:"IBM Plex Mono",monospace;font-size:14px;color:var(--pos);font-weight:600}
+.amt,.row2 .amt{font-family:"IBM Plex Mono",monospace;font-size:14px;color:var(--pos);font-weight:600}
 
 /* agent status row: the shield mark, never an avatar */
 .agent{display:flex;align-items:center;gap:12px;border:1px solid var(--line);background:var(--surface);border-radius:var(--rc);padding:13px 16px}
@@ -202,6 +202,7 @@ main>section{display:flex;flex-direction:column;gap:16px}
 .mrows>div{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:9px 0}
 .mrows dt{font-size:13.5px;color:var(--muted)}
 .mrows dd{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--fg);text-align:right;overflow-wrap:anywhere}
+.mrows .money{color:var(--pos);font-weight:600}
 .mrows dd a{border-bottom:1px solid rgba(196,163,255,.4)}
 .macts{display:flex;gap:9px;margin-top:18px}
 .macts .btn{flex:1;font-size:13px;padding:11px 12px}
