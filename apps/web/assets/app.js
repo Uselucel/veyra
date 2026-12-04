@@ -391,11 +391,19 @@
     const paid = g.completed.map(payoutFor).filter((p) => p?.status === "paid");
     const total = paid.reduce((a, p) => a + toBig(p.amount_minor), 0n);
     const receipts = paid.filter((p) => p.receipt_seq != null).length;
-    const tile = (cls, k, v, i) => { const d = el("div", "tile" + (cls ? " " + cls : "")); d.append(el("span", null, k), el("b", null, v), el("i", null, i)); return d; };
+    const tile = (tone, ico, k, v, i, money) => {
+      const d = el("div", "tile");
+      const c = el("span", "ict " + tone);
+      c.append(icon("l-" + ico));
+      const t = el("div");
+      t.append(el("span", null, k), el("b", money ? "mint" : null, v), el("i", null, i));
+      d.append(c, t);
+      return d;
+    };
     return wrap("tiles",
-      tile("mint", "Paid to you", usdc(total) + " USDC", `${paid.length === 1 ? "1 gig" : paid.length + " gigs"} settled`),
-      tile("amber", "Waiting on views", String(g.waiting), g.waiting ? "agent is watching" : "nothing waiting"),
-      tile("", "Receipts written", String(receipts), "public on Hedera"));
+      tile("m", "banknote", "Paid to you", usdc(total) + " USDC", `${paid.length === 1 ? "1 gig" : paid.length + " gigs"} settled`, true),
+      tile("a", "hourglass", "Waiting on views", String(g.waiting), g.waiting ? "agent is watching" : "nothing waiting"),
+      tile("p", "file-check", "Receipts written", String(receipts), "public on Hedera"));
   }
 
   function renderPayouts() {

@@ -49,11 +49,19 @@ const lucide = (name, cls) => readFileSync(join(lucideDir, `${name}.svg`), "utf8
   .replace(/class="lucide [^"]*"/, `class="lucide${cls ? " " + cls : ""}" aria-hidden="true"`)
   .replace(/\s*\n\s*/g, " ")
   .trim();
+// Screens drawn in app.js use the same icons through a sprite: <!-- lucide-sprite a b c --> becomes symbols #l-a, #l-b, #l-c.
+const symbol = (name) => {
+  const svg = readFileSync(join(lucideDir, `${name}.svg`), "utf8").replace(/<!--.*?-->\s*/s, "");
+  const inner = svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>")).replace(/\s*\n\s*/g, " ").trim();
+  return `<symbol id="l-${name}" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</g></symbol>`;
+};
+const sprite = (names) => `<svg width="0" height="0" class="sr" aria-hidden="true">${names.trim().split(/\s+/).map(symbol).join("")}</svg>`;
 const paper = readFileSync(join(web, "paper.html"), "utf8").trim();
 const pages = ["index.html", "whitepaper.html"];
 for (const name of pages) {
   const html = readFileSync(join(web, name), "utf8")
     .replace("<!-- paper -->", paper)
+    .replace(/<!-- lucide-sprite ([a-z0-9 -]+) -->/, (_m, names) => sprite(names))
     .replace(/<i data-lucide="([a-z0-9-]+)"(?: class="([^"]+)")?><\/i>/g, (_m, n, cls) => lucide(n, cls));
   writeFileSync(join(out, "public", name), html);
 }
