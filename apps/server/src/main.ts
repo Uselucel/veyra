@@ -133,6 +133,11 @@ app.get("/schema/verified-result/v1.json", (c) => { c.header("Cache-Control", "p
 app.get("/favicon.ico", (c) => c.body(null, 204));
 app.get("/robots.txt", (c) => c.text("User-agent: *\nAllow: /\n"));
 app.get("/", (c) => { c.header("Cache-Control", "no-store"); return c.html(html()); });
+app.get("/whitepaper", (c) => {
+  const f = join(PUBLIC, "whitepaper.html");
+  c.header("Cache-Control", "no-store");
+  return existsSync(f) ? c.html(readFileSync(f, "utf8")) : c.redirect("/", 302);
+});
 app.notFound((c) => (c.req.path.startsWith("/agent") ? c.json({ error: "not found" }, 404) : c.redirect("/", 302)));
 
 setInterval(() => void releaseDue().catch(() => null), 15_000).unref();

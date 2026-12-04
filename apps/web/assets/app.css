@@ -290,3 +290,10 @@ main>section{display:flex;flex-direction:column;gap:16px}
 .testnet{margin-top:10px}
 .prose{max-width:68ch;font-size:14px;line-height:1.6;color:var(--muted)}
 [data-screen="paper"] .card+.card,[data-screen="paper"] .g2{margin-top:16px}
+.wptop{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1120px;margin:0 auto;padding:22px 28px 0}
+.wptop .logo{display:flex;align-items:center;gap:10px}
+.wptop .logo img{height:20px;width:auto}
+.wpback{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--acc2)}
+.wpback:hover{text-decoration:underline}
+.wpback svg{width:14px;height:14px}
+.wp main{margin:0 auto;padding-top:28px}

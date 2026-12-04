@@ -49,9 +49,14 @@ const lucide = (name, cls) => readFileSync(join(lucideDir, `${name}.svg`), "utf8
   .replace(/class="lucide [^"]*"/, `class="lucide${cls ? " " + cls : ""}" aria-hidden="true"`)
   .replace(/\s*\n\s*/g, " ")
   .trim();
-const html = readFileSync(join(web, "index.html"), "utf8")
-  .replace(/<i data-lucide="([a-z0-9-]+)"(?: class="([^"]+)")?><\/i>/g, (_m, name, cls) => lucide(name, cls));
-writeFileSync(join(out, "public/index.html"), html);
+const paper = readFileSync(join(web, "paper.html"), "utf8").trim();
+const pages = ["index.html", "whitepaper.html"];
+for (const name of pages) {
+  const html = readFileSync(join(web, name), "utf8")
+    .replace("<!-- paper -->", paper)
+    .replace(/<i data-lucide="([a-z0-9-]+)"(?: class="([^"]+)")?><\/i>/g, (_m, n, cls) => lucide(n, cls));
+  writeFileSync(join(out, "public", name), html);
+}
 cpSync(join(web, "assets"), join(out, "public/assets"), { recursive: true });
 cpSync(join(web, "brand"), join(out, "public/assets/brand"), { recursive: true });
 
@@ -71,7 +76,9 @@ cpSync(join(root, "scripts/migrate.mjs"), join(out, "migrate.mjs"));
 const rev = (() => { try { return execSync("git rev-parse --short HEAD", { cwd: root }).toString().trim(); } catch { return "dev"; } })();
 writeFileSync(join(out, "REVISION"), rev + "\n");
 // Stamp the revision on asset links so the CDN never serves last deploy's script or styles.
-const page = readFileSync(join(out, "public/index.html"), "utf8").replace(/(\/assets\/[\w.-]+\.(?:css|js))"/g, `$1?v=${rev}"`);
-writeFileSync(join(out, "public/index.html"), page);
+for (const name of pages) {
+  const page = readFileSync(join(out, "public", name), "utf8").replace(/(\/assets\/[\w.-]+\.(?:css|js))"/g, `$1?v=${rev}"`);
+  writeFileSync(join(out, "public", name), page);
+}
 writeFileSync(join(out, "package.json"), JSON.stringify({ name: "veyra-app", private: true, main: "app.cjs", dependencies: { pg: "^8.23.1" } }, null, 2) + "\n");
 console.log(`dist ready (${rev}): ${readdirSync(out).join(", ")}`);
