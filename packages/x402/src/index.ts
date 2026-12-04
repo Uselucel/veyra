@@ -33,11 +33,16 @@ export function createReader(cfg: X402Config) {
   return async function payAndFetchResult(url: string, budget: ReadBudget): Promise<PaidRead> {
     const cap = budget.perReadMinor < budget.remainingTodayMinor ? budget.perReadMinor : budget.remainingTodayMinor;
     let offered: string | undefined;
+    let affordable = 0;
+    let chosen: bigint | null = null;
     const client = new x402Client()
       .register(cfg.network, new ExactHederaScheme(signer))
       .registerPolicy((_v, reqs) => {
         offered = reqs.map((r) => `${r.network}:${r.asset}:${r.amount}`).join(", ");
-        return reqs.filter((r) => r.network === cfg.network && r.asset === cfg.asset && BigInt(r.amount) <= cap);
+        const ok = reqs.filter((r) => r.network === cfg.network && r.asset === cfg.asset && BigInt(r.amount) <= cap);
+        affordable = ok.length;
+        chosen = ok[0] ? BigInt(ok[0].amount) : null;
+        return ok;
       });
     const paidFetch = wrapFetchWithPayment(cfg.fetchImpl ?? fetch, client);
     let res: Response;
@@ -45,12 +50,13 @@ export function createReader(cfg: X402Config) {
       res = await paidFetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (offered !== undefined) {
+      if (offered !== undefined && affordable === 0) {
         throw new VeyraError("OVER_LIMIT", "The read price is above the agent's read ceiling. Nothing was paid.", {
           offered,
           capMinor: cap.toString(),
         });
       }
+      if (offered !== undefined) throw new VeyraError("INVALID_INPUT", `Paying for the verified result failed: ${msg}`);
       throw new VeyraError("INVALID_INPUT", `Could not fetch the verified result: ${msg}`);
     }
     if (res.status === 402) {
@@ -76,7 +82,8 @@ export function createReader(cfg: X402Config) {
     if (header) {
       const settle = decodePaymentResponseHeader(header);
       payment = {
-        amountMinor: BigInt(settle.amount ?? "0"),
+        // The v2 settle response names no amount; the agent paid the requirement it picked.
+        amountMinor: settle.amount ? BigInt(settle.amount) : (chosen ?? 0n),
         transaction: settle.transaction,
         network: settle.network,
         ...(settle.payer ? { payer: settle.payer } : {}),
