@@ -1,0 +1,8 @@
+{
+  "campaignId": "cmp_demo_001",
+  "creator": { "ens": "enzo.eth" },
+  "post": { "platform": "x", "url": "https://x.com/ETHGlobal/status/2119051995428577790" },
+  "verifiedViews": 37530,
+  "rate": { "type": "cpm", "amountMinor": 2500000, "currency": "USD", "decimals": 6 },
+  "creatorShareBps": 7000
+}
