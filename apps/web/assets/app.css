@@ -20,10 +20,6 @@ h2,h3{letter-spacing:-.01em}
 .hint{font-size:12.5px;color:var(--subtle);margin-top:8px}
 .pk{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--acc2);margin-top:14px}
 .pk svg{width:15px;height:15px}
-.keep{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:13.5px;color:var(--muted);cursor:pointer}
-.keep input{appearance:none;width:17px;height:17px;border-radius:5px;border:1px solid var(--line);background:rgba(255,255,255,.04);flex:none;margin:0;display:grid;place-items:center;cursor:pointer}
-.keep input:checked{background:var(--acc);border-color:var(--acc)}
-.keep input:checked:after{content:"";width:8px;height:4px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
 .or{display:flex;align-items:center;gap:12px;margin:18px 0 4px;color:var(--subtle);font-size:12.5px}
 .or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
 .sso{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:10px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.02);cursor:pointer;font-size:14.5px;font-weight:600;color:var(--fg)}
