@@ -38,7 +38,16 @@ await build({
 });
 
 const web = join(root, "apps/web");
-cpSync(join(web, "index.html"), join(out, "public/index.html"));
+// Lucel's dashboard uses lucide-react; this page has no React, so the same icons are inlined from lucide-static at the same version.
+const lucideDir = join(dirname(require.resolve("lucide-static/package.json")), "icons");
+const lucide = (name, cls) => readFileSync(join(lucideDir, `${name}.svg`), "utf8")
+  .replace(/<!--.*?-->\s*/s, "")
+  .replace(/class="lucide [^"]*"/, `class="lucide${cls ? " " + cls : ""}" aria-hidden="true"`)
+  .replace(/\s*\n\s*/g, " ")
+  .trim();
+const html = readFileSync(join(web, "index.html"), "utf8")
+  .replace(/<i data-lucide="([a-z0-9-]+)"(?: class="([^"]+)")?><\/i>/g, (_m, name, cls) => lucide(name, cls));
+writeFileSync(join(out, "public/index.html"), html);
 cpSync(join(web, "assets"), join(out, "public/assets"), { recursive: true });
 cpSync(join(web, "brand"), join(out, "public/assets/brand"), { recursive: true });
 
