@@ -8,7 +8,7 @@ import { streamSSE } from "hono/streaming";
 import { env } from "./env";
 import { securityHeaders, rateLimit } from "./security";
 import { dbOk, q, pool } from "./db";
-import { FIXTURES, startRun, subscribe, stopPayout, releaseDue, serialize } from "./runs";
+import { loadGigs, startRun, subscribe, stopPayout, releaseDue, serialize } from "./runs";
 import * as chain from "./chain";
 import { verifiedResultJsonSchema } from "@veyra/core";
 
@@ -29,8 +29,8 @@ agent.get("/health", async (c) => c.json({ ok: true, db: await dbOk(), hedera: B
 let ident: { at: number; value: Promise<Record<string, unknown>> } | null = null;
 const creatorAccounts = async () => {
   const out: Record<string, string | null> = {};
-  for (const f of Object.values(FIXTURES)) {
-    out[f.creator] = await chain.creatorAccount(f.creator).catch(() => null);
+  for (const ens of new Set((await loadGigs().catch(() => [])).map((g) => g.creator_ens))) {
+    out[ens] = await chain.creatorAccount(ens).catch(() => null);
   }
   return out;
 };
@@ -47,8 +47,10 @@ const identity = () => {
 agent.get("/state", async (c) => {
   const id = await identity();
   const L = chain.limits;
+  const gigs = await loadGigs().catch(() => []);
+  const runIds = gigs.map((g) => g.run_id).filter((x): x is string => Boolean(x));
   const payouts = pool
-    ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts order by created_at desc limit 30").catch(() => [])
+    ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts where run_id = any($1) or status = 'queued' order by created_at desc", [runIds]).catch(() => [])
     : [];
   const refusals = pool
     ? await q("select kind, summary, created_at from decisions where kind in ('refused','injection_ignored','replayed','stopped') order by id desc limit 6").catch(() => [])
@@ -56,7 +58,7 @@ agent.get("/state", async (c) => {
   return c.json(
     serialize({
       identity: id,
-      fixtures: FIXTURES,
+      gigs,
       limits: {
         perPayoutMinor: L.perPayoutMinor, perDayMinor: L.perDayMinor, reviewWindowSec: L.reviewWindowSec,
         perReadMinor: L.perReadMinor, readsPerDayMinor: L.readsPerDayMinor, maxSlippageBps: L.maxSlippageBps, replayWindowSec: L.replayWindowSec,
@@ -70,11 +72,11 @@ agent.get("/state", async (c) => {
 
 agent.post("/runs", async (c) => {
   if (!runLimit(visitor(c))) return c.json({ error: "Too many runs from here. Try again in a few minutes." }, 429);
-  const body = (await c.req.json().catch(() => ({}))) as { fixture?: unknown };
-  const name = typeof body.fixture === "string" ? body.fixture : "";
-  if (!(name in FIXTURES)) return c.json({ error: "Unknown fixture." }, 400);
+  const body = (await c.req.json().catch(() => ({}))) as { gig?: unknown };
+  const gig = typeof body.gig === "string" && /^gig_[a-z0-9_]{1,40}$/.test(body.gig) ? body.gig : "";
+  if (!gig) return c.json({ error: "Unknown gig." }, 400);
   try {
-    return c.json({ id: await startRun(name) });
+    return c.json({ id: await startRun(gig) });
   } catch (e) {
     return c.json({ error: e instanceof Error ? e.message : "Could not start." }, 503);
   }

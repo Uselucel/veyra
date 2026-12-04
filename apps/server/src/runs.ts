@@ -12,21 +12,19 @@ const live = new Map<string, Live>();
 const store = pgStore(env.RECEIPTS_TOPIC_ID);
 const decide = env.ANTHROPIC_API_KEY ? withFallback(makeModelDecider(env.ANTHROPIC_API_KEY, env.AGENT_MODEL)) : ruleDecider;
 
-// The browser names a fixture; it can never submit a result (PRD 8).
-// `post` is display only: what the tracked post says and its public likes and reposts. The view count
-// that gets paid always comes from the signed result.
-export type FixturePost = { platform: "x"; account: string; handle: string; date: string; text: string; url: string; likes: number; reposts: number };
-export const FIXTURES: Record<string, { campaignId: string; creator: string; label: string; post: FixturePost }> = {
-  enzo: {
-    campaignId: "cmp_demo_001",
-    creator: "enzo.eth",
-    label: "ETHGlobal post",
-    post: {
-      platform: "x", account: "ETHGlobal", handle: "@ETHGlobal", date: "7 Nov", text: "THE RESULTS ARE IN. 1,402 hackers.",
-      url: "https://x.com/ETHGlobal/status/2119051995428577790", likes: 352, reposts: 38,
-    },
-  },
+// The browser names a gig; it can never submit a result (PRD 8). What a gig shows (post, views, rate) is
+// display only; the amount paid always comes from the signed result.
+export type Gig = {
+  id: string; campaign_id: string; creator_ens: string; brand: string; title: string;
+  state: "active" | "open" | "completed"; stage: "ready" | "collecting" | null;
+  verified_views: string; rate_minor: string; share_bps: number; closes: string | null;
+  post: Record<string, unknown> | null; run_id: string | null; sort: number;
 };
+
+export async function loadGigs(): Promise<Gig[]> {
+  if (!pool) return [];
+  return q<Gig>("select id, campaign_id, creator_ens, brand, title, state, stage, verified_views::text, rate_minor::text, share_bps, closes, post, run_id, sort from gigs order by sort");
+}
 
 const newId = () => `run_${randomBytes(6).toString("hex")}`;
 
@@ -59,10 +57,13 @@ function deps(runId: string, fixture: { campaignId: string; creator: string }): 
   };
 }
 
-export async function startRun(fixtureName: string): Promise<string> {
-  const fixture = FIXTURES[fixtureName];
-  if (!fixture) throw new Error("unknown fixture");
+export async function startRun(gigId: string, opts: { seeding?: boolean } = {}): Promise<string> {
   if (!pool) throw new Error("database not configured");
+  const [gig] = await q<Gig>("select * from gigs where id=$1", [gigId]);
+  if (!gig) throw new Error("Unknown gig.");
+  const runnable = gig.state === "active" || (gig.state === "open" && gig.stage === "ready") || (opts.seeding && gig.state === "completed");
+  if (!runnable) throw new Error(gig.state === "open" ? "This gig is still collecting views." : "This gig is already settled.");
+  const fixture = { campaignId: gig.campaign_id, creator: gig.creator_ens };
   const id = newId();
   live.set(id, { steps: [], done: null, listeners: new Set() });
   await q("insert into runs (id, idempotency_key, campaign_id, creator_ens, status) values ($1,$2,$3,$4,'running')", [
@@ -83,6 +84,14 @@ export async function startRun(fixtureName: string): Promise<string> {
     setTimeout(() => live.delete(id), 10 * 60_000);
   })();
   return id;
+}
+
+export async function waitFor(id: string): Promise<RunOutcome> {
+  for (;;) {
+    const l = live.get(id);
+    if (l?.done) return l.done;
+    await new Promise((r) => setTimeout(r, 500));
+  }
 }
 
 export function subscribe(id: string, fn: (e: { type: string; data: unknown }) => void): (() => void) | null {
