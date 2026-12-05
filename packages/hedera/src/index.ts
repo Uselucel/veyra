@@ -1,6 +1,8 @@
 import {
+  AccountCreateTransaction,
   AccountId,
   Client,
+  TokenAssociateTransaction,
   PrivateKey,
   TokenId,
   TopicCreateTransaction,
@@ -111,6 +113,20 @@ export async function htsTransfer(args: {
     throw new VeyraError("PAY_FAILED", `Transfer status ${receipt.status.toString()}`, { transactionId: resp.transactionId.toString() });
   }
   return { transactionId: resp.transactionId.toString(), status: receipt.status.toString() };
+}
+
+// A new account whose EVM address is its own ECDSA key's, set up to receive one token. The payer is the
+// client's operator. The key comes back so the caller can sign with it once; it is not kept.
+export async function createAccountFor(client: Client, tokenId: string): Promise<{ accountId: string; evm: `0x${string}`; key: `0x${string}` }> {
+  const key = PrivateKey.generateECDSA();
+  const create = await new AccountCreateTransaction().setECDSAKeyWithAlias(key).setMaxAutomaticTokenAssociations(0).freezeWith(client).sign(key);
+  const receipt = await (await create.execute(client)).getReceipt(client);
+  if (receipt.status !== Status.Success || !receipt.accountId) throw new VeyraError("PAY_FAILED", `Account create status ${receipt.status.toString()}`);
+  const accountId = receipt.accountId.toString();
+  const assoc = await new TokenAssociateTransaction().setAccountId(accountId).setTokenIds([TokenId.fromString(tokenId)]).freezeWith(client).sign(key);
+  const r2 = await (await assoc.execute(client)).getReceipt(client);
+  if (r2.status !== Status.Success) throw new VeyraError("PAY_FAILED", `Token associate status ${r2.status.toString()}`);
+  return { accountId, evm: `0x${key.publicKey.toEvmAddress()}`, key: `0x${key.toStringRaw()}` };
 }
 
 export async function createTopic(client: Client, memo: string, submitKey?: string): Promise<string> {
