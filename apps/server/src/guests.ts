@@ -23,7 +23,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
 import { normalize } from "viem/ens";
-import { createAccountFor, makeClient, accountForEvm, isAssociated, entityToEvm, HEDERA_CHAIN_ID } from "@veyra/hedera";
+import { createAccountFor, makeClient, accountForEvm, isAssociated, entityToEvm, HEDERA_CHAIN_ID, MIRROR } from "@veyra/hedera";
 import { dnsEncode } from "@veyra/ens";
 import { env, names } from "./env";
 import { q, pool } from "./db";
@@ -180,6 +180,9 @@ export async function mintOne(name: string): Promise<void> {
     let expires = row.consent_expires ? BigInt(row.consent_expires) : null;
     if (!account || !evm || !sig || !expires) {
       await put("account", "Hedera account", "on", "Making an account set up for USDC");
+      // Each account costs the treasury about 2.2 HBAR on testnet. Keep enough for payouts and swaps.
+      const hbar = await hbarOf(env.TREASURY_ACCOUNT_ID!);
+      if (hbar !== null && hbar < env.GUEST_HBAR_FLOOR) throw new Error(`The treasury is down to ${hbar.toFixed(2)} HBAR, below the ${env.GUEST_HBAR_FLOOR} HBAR kept for payouts.`);
       const a = await createAccountFor(payer(), env.PAYOUT_TOKEN_ID);
       expires = BigInt(Math.floor(Date.now() / 1000) + ONE_YEAR);
       sig = await privateKeyToAccount(a.key).signTypedData({
@@ -243,6 +246,16 @@ export async function mintOne(name: string): Promise<void> {
     const msg = (e instanceof Error ? e.message : String(e)).split("\n")[0]!.slice(0, 300);
     await put(current, steps.find((s) => s.key === current)?.label ?? current, "fail", msg).catch(() => {});
     await q("update guest_names set status = 'failed', error = $2 where name = $1", [name, msg]);
+  }
+}
+
+async function hbarOf(account: string): Promise<number | null> {
+  try {
+    const r = await fetch(`${MIRROR[net]}/api/v1/accounts/${account}`, { signal: AbortSignal.timeout(8_000) });
+    const d = (await r.json()) as { balance?: { balance?: number } };
+    return typeof d.balance?.balance === "number" ? d.balance.balance / 1e8 : null;
+  } catch {
+    return null;
   }
 }
 
