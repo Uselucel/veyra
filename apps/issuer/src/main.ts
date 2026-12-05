@@ -188,28 +188,37 @@ const Question = z.strictObject({
 const Answer = z.object({ route: z.enum(["direct", "saucerswap", "uniswap"]), reason: z.string().min(1).max(300) });
 
 // Lucel's reasoning answers; anything slow, malformed or off the offered list counts as no answer.
+// One call to Lucel's reasoning, retried once when it answers 503 and there is still time inside the budget:
+// an occasional unreadable answer should not push a judged run onto the rules.
 async function reason(q: z.infer<typeof Question>): Promise<z.infer<typeof Answer> | null> {
-  try {
-    const res = await fetch(env.MODEL_ENDPOINT!, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json", authorization: `Bearer ${env.MODEL_ENDPOINT_TOKEN ?? ""}` },
-      body: JSON.stringify(q),
-      signal: AbortSignal.timeout(env.MODEL_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      console.warn("reasoning answered", res.status);
+  const deadline = Date.now() + env.MODEL_TIMEOUT_MS;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const left = deadline - Date.now();
+    if (left < 2_000) return null;
+    try {
+      const res = await fetch(env.MODEL_ENDPOINT!, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json", authorization: `Bearer ${env.MODEL_ENDPOINT_TOKEN ?? ""}` },
+        body: JSON.stringify(q),
+        signal: AbortSignal.timeout(left),
+      });
+      if (!res.ok) {
+        console.warn("reasoning answered", res.status, attempt);
+        if (res.status === 503) continue;
+        return null;
+      }
+      const a = Answer.safeParse(await res.json());
+      if (!a.success || !q.options.some((o) => o.route === a.data.route)) {
+        console.warn("reasoning gave no usable answer");
+        return null;
+      }
+      return a.data;
+    } catch (e) {
+      console.warn("reasoning unreachable", e instanceof Error ? e.name : "");
       return null;
     }
-    const a = Answer.safeParse(await res.json());
-    if (!a.success || !q.options.some((o) => o.route === a.data.route)) {
-      console.warn("reasoning gave no usable answer");
-      return null;
-    }
-    return a.data;
-  } catch (e) {
-    console.warn("reasoning unreachable", e instanceof Error ? e.name : "");
-    return null;
   }
+  return null;
 }
 
 const results = new Hono();
