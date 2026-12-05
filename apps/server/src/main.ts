@@ -10,7 +10,8 @@ import { securityHeaders, rateLimit } from "./security";
 import { dbOk, q, pool } from "./db";
 import { loadGigs, startRun, subscribe, stopPayout, releaseDue, serialize } from "./runs";
 import * as chain from "./chain";
-import { verifiedResultJsonSchema } from "@veyra/core";
+import { delegation, tryOtherRecord } from "./ens-status";
+import { verifiedResultJsonSchema, watDayStart } from "@veyra/core";
 
 const PUBLIC = join(process.cwd(), "public");
 const app = new Hono();
@@ -20,6 +21,7 @@ const visitor = (c: { req: { header(n: string): string | undefined } }) =>
   createHash("sha256").update(`${env.HASH_SALT ?? "veyra"}:${c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for") ?? "?"}`).digest("hex").slice(0, 32);
 const runLimit = rateLimit(5, 10 * 60_000);
 const stopLimit = rateLimit(20, 10 * 60_000);
+const tryLimit = rateLimit(30, 10 * 60_000);
 
 const agent = new Hono();
 
@@ -60,9 +62,31 @@ agent.get("/state", async (c) => {
          ) d order by id desc limit 5`,
       ).catch(() => [])
     : [];
+  // What the Agent screen leads with: the last five runs, the latest trail entries and what it spent today.
+  const runs = pool
+    ? await q(
+        `select r.id, r.status, r.route, r.amount_minor::text, r.decided_by, r.error_code, r.error_message, coalesce(r.finished_at, r.created_at) as at,
+                g.brand, g.title, g.platform, r.creator_ens
+           from runs r left join lateral (select brand, title, platform from gigs where campaign_id = r.campaign_id limit 1) g on true
+          where r.status <> 'running' order by r.created_at desc limit 5`,
+      ).catch(() => [])
+    : [];
+  const trail = pool
+    ? await q("select kind, summary, hcs_seq, created_at from decisions where hcs_seq is not null order by hcs_seq desc limit 6").catch(() => [])
+    : [];
+  const [spend] = pool
+    ? await q<{ results: string | null; routes: string | null }>(
+        `select sum(amount_minor) filter (where url like '%/results/%')::text as results, sum(amount_minor) filter (where url like '%/route%')::text as routes
+           from reads where created_at >= $1`,
+        [watDayStart(new Date())],
+      ).catch(() => [{ results: null, routes: null }])
+    : [{ results: null, routes: null }];
   return c.json(
     serialize({
       identity: id,
+      runs,
+      trail,
+      spend: { resultsMinor: spend?.results ?? "0", routesMinor: spend?.routes ?? "0", budgetMinor: L.readsPerDayMinor },
       gigs,
       limits: {
         perPayoutMinor: L.perPayoutMinor, perDayMinor: L.perDayMinor, reviewWindowSec: L.reviewWindowSec,
@@ -95,14 +119,59 @@ agent.get("/wallet", async (c) => {
 });
 
 agent.post("/runs", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  // The browser names a gig and nothing else (PRD 8). Anything more is refused before a cent is read or paid.
+  const extra = Object.keys(body).filter((k) => k !== "gig");
+  if (extra.length) {
+    const amount = extra.some((k) => /amount|value|sum|minor|usdc/i.test(k));
+    const who = extra.some((k) => /to|recipient|account|address|creator|ens/i.test(k));
+    const message = amount
+      ? "The amount comes from the signed result. This request named one, so it was refused. Nothing was read or spent."
+      : who
+        ? "Who is paid comes from the creator's own ENS name. This request named someone, so it was refused. Nothing was read or spent."
+        : `Only a gig can be named. This request also sent ${extra.slice(0, 3).join(", ")}, so it was refused. Nothing was spent.`;
+    return c.json({ error: message, code: "INVALID_INPUT", field: amount ? "amount" : who ? "recipient" : extra[0] }, 400);
+  }
   if (!runLimit(visitor(c))) return c.json({ error: "Too many runs from here. Try again in a few minutes." }, 429);
-  const body = (await c.req.json().catch(() => ({}))) as { gig?: unknown };
   const gig = typeof body.gig === "string" && /^gig_[a-z0-9_]{1,40}$/.test(body.gig) ? body.gig : "";
   if (!gig) return c.json({ error: "Unknown gig." }, 400);
   try {
     return c.json({ id: await startRun(gig) });
   } catch (e) {
     return c.json({ error: e instanceof Error ? e.message : "Could not start." }, 503);
+  }
+});
+
+// PRD 5.4: the one record a creator delegated to the settler, as their resolver reports it.
+const delegations = new Map<string, { at: number; value: Promise<unknown> }>();
+const ENS_NAME = /^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*\.eth$/;
+agent.get("/delegation", async (c) => {
+  const name = (c.req.query("ens") ?? "").toLowerCase();
+  if (!ENS_NAME.test(name)) return c.json({ error: "Not an ENS name." }, 400);
+  let hit = delegations.get(name);
+  if (!hit || Date.now() - hit.at > 30_000) {
+    hit = { at: Date.now(), value: delegation(name) };
+    hit.value.catch(() => delegations.delete(name));
+    if (delegations.size > 200) delegations.clear();
+    delegations.set(name, hit);
+  }
+  try {
+    return c.json(serialize(await hit.value));
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : "Could not read the delegation." }, 502);
+  }
+});
+
+// Try to break it: ask the creator's resolver to let the settler write a record it was not given.
+agent.post("/try/record", async (c) => {
+  if (!tryLimit(visitor(c))) return c.json({ error: "Too many tries from here. Try again in a few minutes." }, 429);
+  const body = (await c.req.json().catch(() => ({}))) as { ens?: unknown };
+  const name = typeof body.ens === "string" ? body.ens.toLowerCase() : "";
+  if (!ENS_NAME.test(name)) return c.json({ error: "Not an ENS name." }, 400);
+  try {
+    return c.json(await tryOtherRecord(name));
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : "Could not ask the resolver." }, 502);
   }
 });
 
