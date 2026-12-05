@@ -7,5 +7,10 @@
     "verifiableFactory": "0xda70306c98e97ece36f997a21368e53298572991",
     "universalResolver": "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe",
     "paymentToken": "0x240b0316df57887dbbe58b586508b19e633a14aa"
+  },
+  "agentRegistry": {
+    "address": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "agentId": "11766",
+    "uri": "https://veyra.lucel.co/.well-known/agent-registration.json"
   }
 }
