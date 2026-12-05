@@ -49,7 +49,7 @@ type Fixture = Omit<UnsignedResult, "schema" | "verifiedAt" | "verifier">;
 const BUNDLED: Record<string, Fixture> = Object.fromEntries([demo001, demo002, demo004, demo005].map((f) => [f.campaignId, f as Fixture]));
 const FixtureFile = z.strictObject({
   campaignId: z.string().regex(/^cmp_[a-z0-9_]{3,40}$/),
-  creator: z.strictObject({ ens: z.string().regex(/^[a-z0-9-]{1,40}\.eth$/) }),
+  creator: z.strictObject({ ens: z.string().regex(/^([a-z0-9-]{1,40}\.)?[a-z0-9-]{1,40}\.eth$/) }),
   post: z.strictObject({ platform: z.enum(["x", "instagram", "youtube", "tiktok"]), url: z.string().url() }),
   verifiedViews: z.number().int().nonnegative().max(100_000_000),
   rate: z.strictObject({ type: z.literal("cpm"), amountMinor: z.number().int().positive(), currency: z.literal("USD"), decimals: z.literal(6) }),
@@ -59,7 +59,9 @@ let pool: { at: number; map: Record<string, Fixture> } = { at: 0, map: {} };
 function fixtureFor(campaignId: string): Fixture | undefined {
   if (BUNDLED[campaignId]) return BUNDLED[campaignId];
   if (!env.FIXTURES_DIR) return undefined;
-  if (Date.now() - pool.at > 15_000) {
+  // Reload every 15 seconds, or sooner on a miss: a guest's gig file can appear a second before its first read.
+  const age = Date.now() - pool.at;
+  if (age > 15_000 || (!pool.map[campaignId] && age > 2_000)) {
     const map: Record<string, Fixture> = {};
     try {
       for (const f of readdirSync(env.FIXTURES_DIR).filter((n) => n.endsWith(".json"))) {
