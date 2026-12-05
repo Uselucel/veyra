@@ -7,5 +7,4 @@ dist
 .DS_Store
 coverage
 .veyra-keys
-.claude/
 dist-issuer
