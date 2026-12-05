@@ -347,4 +347,5 @@ button.rrow:last-child{border-bottom:0}
 .tryout.wait code{color:var(--amber)}
 .tryout p{font-size:13.5px;color:var(--fg-muted);margin-top:5px}
 .tryout a{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--link);text-decoration:none;margin-top:8px}
+.tryout a svg{width:13px;height:13px;flex:none}
 @media(max-width:900px){.spend{grid-template-columns:1fr}.rrow .when{display:none}}
