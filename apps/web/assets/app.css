@@ -105,7 +105,7 @@ main>section{display:flex;flex-direction:column;gap:16px}
 .chip.acc{border-color:var(--line);color:var(--fg-muted)}
 .chip.warn{border-color:color-mix(in srgb,var(--amber) 40%,transparent);color:var(--amber)}
 .chip.bad{border-color:color-mix(in srgb,var(--live) 40%,transparent);color:var(--live)}
-.chip.lnk{color:var(--fg);cursor:pointer}.chip.lnk:hover{background:var(--hover)}
+.chip.lnk{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 40%,transparent);cursor:pointer;text-decoration:none}.chip.lnk:hover{background:var(--hover)}
 .sub{font-size:12.5px;color:var(--fg-subtle);margin-top:10px}
 .g2{display:grid;grid-template-columns:1.3fr .7fr;gap:16px;align-items:start}
 .g2.even{grid-template-columns:1fr 1fr}
