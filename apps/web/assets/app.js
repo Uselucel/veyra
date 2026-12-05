@@ -617,7 +617,10 @@
     line(box, "n", "landmark", n.treasury ?? "treasury.veyra.eth", "The only account that pays creators.", acctLink(id.treasuryAccount) ?? word("not set up"));
     line(box, "n", "wallet", "Its own wallet", "Pays for each signed result it reads.", acctLink(id.agentAccount) ?? word("not set up"));
     line(box, "n", "key-round", n.verifier ?? "verifier.veyra.eth", "The key that signs every result from Lucel.", word(short(id.verifierAddress) || "not set"));
-    if (id.registryEntry) line(box, "n", "id-card", "Registry entry", "ERC-8004, so the name and the registry confirm each other.", word(id.registryEntry));
+    const da = id.declaredAccount;
+    if (da) line(box, da.verified ? "n" : "a", "badge-check", "Its Hedera account, declared", da.verified ? `${da.account ?? short(da.evm)} signed its consent to ${n.settler ?? "settler.veyra.eth"} (ENSIP-28).` : `Declared but ${da.why ?? "not signed"}.`, word(da.verified ? "signed" : "unsigned", da.verified ? "" : "warn"));
+    if (id.paymentPreference?.length) line(box, "n", "coins", "Settles in", "Its payment preference record (ENSIP-31).", word(id.paymentPreference.map((p) => (p.token === id.token ? "USDC" : p.token ?? "native") + (p.chainId === "296" ? " on Hedera" : ` on chain ${p.chainId}`)).join(", ")));
+    if (id.registryEntry) line(box, id.registry?.verified ? "n" : "a", "id-card", "Registry entry", id.registry?.verified ? "ERC-8004. The name points at the entry and the entry names it back." : `ERC-8004, but ${id.registry?.why ?? "it does not check out"}.`, word(id.registryEntry, id.registry?.verified ? "" : "warn"));
     if (id.mcpEndpoint) line(box, "n", "radio-tower", "Reachable at", "Other agents can ask it to settle.", word(id.mcpEndpoint));
 
     const rf = $("#refusals");

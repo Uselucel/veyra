@@ -25,6 +25,9 @@ const Env = z.object({
 
   SEPOLIA_RPC_URL: z.string().url().default("https://ethereum-sepolia-rpc.publicnode.com"),
   ENS_ROOT: z.string().default("veyra.eth"),
+  // ERC-8004 identity registry entry for the settler (BATCH_24 Part 2). Address from env, never source.
+  AGENT_REGISTRY: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
+  AGENT_ID: z.string().regex(/^[0-9]+$/).optional().catch(undefined),
 
 
   UNICHAIN_RPC_URL: z.string().url().default("https://sepolia.unichain.org"),

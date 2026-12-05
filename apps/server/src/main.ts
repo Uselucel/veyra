@@ -135,6 +135,12 @@ const html = () => (existsSync(join(PUBLIC, "index.html")) ? readFileSync(join(P
 app.use("/assets/*", serveStatic({ root: "./public", onFound: (_p, c) => { c.header("Cache-Control", "public, max-age=3600"); } }));
 const schemaJson = JSON.stringify(verifiedResultJsonSchema(), null, 2);
 app.get("/schema/verified-result/v1.json", (c) => { c.header("Cache-Control", "public, max-age=300"); return c.body(schemaJson, 200, { "content-type": "application/schema+json" }); });
+// ERC-8004 agentURI: the registration file the registry entry points at.
+app.get("/.well-known/agent-registration.json", (c) => {
+  c.header("Cache-Control", "public, max-age=300");
+  c.header("Access-Control-Allow-Origin", "*");
+  return c.json(chain.registrationFile());
+});
 app.get("/favicon.ico", (c) => c.body(null, 204));
 app.get("/robots.txt", (c) => c.text("User-agent: *\nAllow: /\n"));
 app.get("/", (c) => { c.header("Cache-Control", "no-store"); return c.html(html()); });
