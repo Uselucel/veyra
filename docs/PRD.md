@@ -6,7 +6,7 @@ The open-source settlement agent for Lucel, built at ETHGlobal Agentic Markets (
 |---|---|
 | Version | v0.2, rewritten against the live prize page read on 2 Dec |
 | Project name on ETHGlobal | Lucel. Veyra is the feature built during the event |
-| Repo | github.com/Uselucel/veyra, public, MIT, monorepo, created after Thu 18:00 WAT |
+| Repo | github.com/Uselucel/veyra, public, MIT, monorepo. Created 1 Dec holding only a LICENSE and a one-line README; all code begins at `ff09c48`, pushed 18:50 WAT on Thu 3 Dec. Disclosed, see 13 |
 | Prizes targeted | Hedera Smartest DeFi Agent, ENS AI Agents with ENSv2, Uniswap Build with Uniswap |
 | Live URL | https://veyra.lucel.co |
 | Times | Lagos, WAT |
@@ -73,7 +73,7 @@ The partners are pushing five areas. A build that touches one is a single-track 
 
 | Theme | What the partners want | Where it is in Veyra |
 |---|---|---|
-| Agent payments, x402 and ERC-8004 | Stablecoin payment inside an HTTP request, no account, no API key. Machine to machine | The agent pays Lucel for each verified result over HTTP 402 in USDC from its own wallet. No key is issued to it and nobody onboards it. See 4.1 |
+| Agent payments, x402 and ERC-8004 | Stablecoin payment inside an HTTP request, no account, no API key. Machine to machine | The agent pays Lucel over HTTP 402 in USDC from its own wallet, both for each verified result and for each route decision. It holds no credential of any kind. See 4 |
 | Agent identity and discovery, ENSv2 | Name instead of hex, name as the full profile, fleets as subname namespaces | `veyra.eth` subtree, records per ENSIP-25, 26, 28, 31, and the ERC-8004 registry entry the ENSIP-25 record points at. See 5 |
 | Security and permissions | Not one wallet with full control. Roles, allowlisted contracts and actions, review windows, spend ceilings | One role, three allowlisted routers by function selector, $250 per payout, $2,000 per day, a 10 minute review window above the ceiling. See 8 |
 | Market infrastructure | Uniswap API, v4 hooks, custom logic at the point of swap | Uniswap v4 on Unichain Sepolia for the cross-currency path. See 6.3 |
@@ -129,13 +129,24 @@ The line that holds it together: an agent with a name, a wallet, bounded permiss
 
 ## 4. The seam with Lucel
 
-Veyra takes exactly one object from Lucel and nothing else.
+Veyra calls Lucel at two endpoints and holds no credential for either. Both are priced and paid for in the request. Nothing else crosses between them: no shared database, no shared code, no key.
 
-### 4.1 How it gets it: x402, not an API key
+| Endpoint | What it returns | Price |
+|---|---|---|
+| Verified result | One signed object per gig, the schema below | $0.01 a read |
+| Reasoning | One route decision for a settle run | $0.01 a call |
+
+### 4.1 How it gets them: x402, not an API key
 
 The agent requests the result. Lucel answers `402 Payment Required` with the price and the accepted asset. The agent pays from its own wallet inside the retry and the signed object comes back. No account, no onboarding, no key to rotate or leak. The read price is a line in the agent's own ceilings, so a looping agent runs out of budget instead of hammering the endpoint.
 
-That one choice is also the whole agent-payments track: a machine paying a machine for a single piece of data, in stablecoin, inside one HTTP exchange.
+The reasoning endpoint works exactly the same way. Lucel holds the model credential, Veyra never sees it, and the Veyra repository has nothing to leak. The agent pays per call from the same wallet it pays for reads with, under the same read ceiling.
+
+That is the whole agent-payments track, and in its strongest form: an agent that pays for its data and for its own reasoning in stablecoin, from its own wallet, with no account and no key anywhere.
+
+**The fallback is load bearing.** Veyra now depends on Lucel being reachable during judging. If the reasoning endpoint is slow, down or over ceiling, the run falls through to the rules and completes, and the trail records which one decided. That path is exercised in the acceptance tests, not merely present: see A17.
+
+**Naming.** The repository is public and names no model vendor anywhere: not in an environment variable, a comment, a log line, a README or a commit message. The configuration is `MODEL_ENDPOINT` on the Lucel side, and Veyra carries no model variable at all.
 
 ```json
 {
@@ -226,9 +237,11 @@ Cut order: ENS Mainnet root, then the Uniswap EVM path, then the SaucerSwap path
 
 ### 7.1 Tools
 
-`pay_and_fetch_result` (x402), `validate_result`, `compute_share`, `resolve_ens`, `check_policy`, `hedera_transfer`, `hcs_write`, `saucerswap_quote`, `saucerswap_swap`, `uniswap_quote`, `uniswap_swap`, `evm_transfer`, `ens_write_status`.
+`pay_and_fetch_result` (x402), `pay_and_ask_route` (x402), `validate_result`, `compute_share`, `resolve_ens`, `check_policy`, `hedera_transfer`, `hcs_write`, `saucerswap_quote`, `saucerswap_swap`, `uniswap_quote`, `uniswap_swap`, `evm_transfer`, `ens_write_status`.
 
 `pay_and_fetch_result` is the x402 client. Lucel's verified-result endpoint answers an unpaid request with 402 and a price. The agent pays that price in USDC from its own wallet inside the retry and gets the signed result back. There is no API key anywhere in Veyra, which is the point the x402 track is making.
+
+`pay_and_ask_route` is the same client pointed at the reasoning endpoint. It returns a route choice and the reason for it, both written to the decision trail. A failure, a timeout or a ceiling hit returns nothing and the rules decide instead.
 
 ### 7.2 What it may and may not do
 
@@ -252,7 +265,7 @@ Every decision is written to HCS, not only every payment. Chose direct and why, 
 
 ## 8. Security
 
-- Hedera operator key, treasury key, Anthropic key and the verifier signing key live in host env vars. Never in the repo, the browser or a model prompt.
+- Hedera operator key, treasury key and the verifier signing key live in host env vars. Never in the repo, the browser or a model prompt. The model credential stays with Lucel (4.1); Veyra holds none.
 - CI fails on a key-shaped string in a diff.
 - Separate keys from anything Lucel uses. Separate database. A leak on one side must not reach the other.
 - Agent account and treasury account are different accounts, so a compromised agent cannot drain the float.
@@ -265,6 +278,19 @@ Every decision is written to HCS, not only every payment. Chose direct and why, 
 ---
 
 ## 9. Build plan, WAT
+
+### 9.0 Cadence
+
+**Deploy every day, Thursday through Sunday.** `veyra.lucel.co` goes up on Thursday night and is redeployed at the end of every day of the event, so the live URL always shows that day's work and never a four day gap. Commits land continuously inside each day. Nothing is held back, and there is no large final-day commit: a single dump commit on Sunday is what gets a repo assumed unqualified.
+
+| Day | Deployed by | What is live after it |
+|---|---|---|
+| Thu 3 Dec | 02:00 | The subdomain, the gate, the schema and the x402 client |
+| Fri 4 Dec | end of day | Identity resolving, first real testnet payout |
+| Sat 5 Dec | end of day | Swaps, permissions, the full creator flow |
+| Sun 6 Dec | 15:00, three hours before the deadline | Final build, nothing new after it |
+
+
 
 Commit after each line. Deploy Thursday night and redeploy as things land.
 
@@ -374,7 +400,9 @@ Commit after each line. Deploy Thursday night and redeploy as things land.
 | A13 | Agent attempts any other record on a creator's name | `DELEGATION_DENIED` |
 | A14 | Fresh clone plus README | Runs locally with testnet keys |
 | A15 | Live URL in a private window | Full judge flow under a minute |
-| A16 | Secret scan | No keys committed |
+| A16 | Secret scan | No keys committed, and no model vendor named anywhere in the repo |
+| A17 | Reasoning endpoint down | Run completes on the rules, trail records that the rules decided |
+| A18 | Reasoning endpoint over ceiling | Same as A17, and the read ceiling is not exceeded |
 | A17 | No hard-coded addresses anywhere | Grep clean, required by the ENS terms |
 
 ---
@@ -383,7 +411,8 @@ Commit after each line. Deploy Thursday night and redeploy as things land.
 
 Eligibility, each one blocking:
 
-- [ ] Public repo, MIT, full commit history
+- [ ] **Pre-event disclosure.** The README and the submission description both say, in one line: the repository was created on 1 Dec with a LICENSE and a one-line README only, and every line of project code begins at commit `ff09c48`, pushed at 18:50 WAT on 3 Dec after kick-off. Nothing else predates the event. Do not rewrite history to hide this; the history is the proof the work was done during the event
+- [ ] Public repo, MIT, full commit history. ETHGlobal assumes a repo with single large commits and no proper history is unqualified, so commit small and often from the first minute
 - [ ] **`https://veyra.lucel.co`** working, no hard-coded values, funded through judging. ENS will not accept a video alone
 - [ ] `FEEDBACK.md` in the repo
 - [ ] Uniswap Developer Feedback Form submitted with the FEEDBACK.md link
