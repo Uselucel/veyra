@@ -73,7 +73,7 @@ The partners are pushing five areas. A build that touches one is a single-track 
 
 | Theme | What the partners want | Where it is in Veyra |
 |---|---|---|
-| Agent payments, x402 and ERC-8004 | Stablecoin payment inside an HTTP request, no account, no API key. Machine to machine | The agent pays Lucel over HTTP 402 in USDC from its own wallet, both for each verified result and for each route decision. It holds no credential of any kind. See 4 |
+| Agent payments, x402 and ERC-8004 | Stablecoin payment inside an HTTP request, no account, no API key. Machine to machine | The agent pays Lucel over HTTP 402 in USDC from its own wallet, both for each signed result (a fixture during the event) and for each route decision. It holds no credential of any kind. See 4 |
 | Agent identity and discovery, ENSv2 | Name instead of hex, name as the full profile, fleets as subname namespaces | `veyra.eth` subtree, records per ENSIP-25, 26, 28, 31, and the ERC-8004 registry entry the ENSIP-25 record points at. See 5 |
 | Security and permissions | Not one wallet with full control. Roles, allowlisted contracts and actions, review windows, spend ceilings | One role, three allowlisted routers by function selector, $250 per payout, $2,000 per day, a 10 minute review window above the ceiling. See 8 |
 | Market infrastructure | Uniswap API, v4 hooks, custom logic at the point of swap | Uniswap v4 on Unichain Sepolia for the cross-currency path. See 6.3 |
@@ -99,7 +99,7 @@ The line that holds it together: an agent with a name, a wallet, bounded permiss
 
 ### In
 
-1. An agent with its own Hedera account and its own ENS identity that settles a verified campaign result end to end with no human step.
+1. An agent with its own Hedera account and its own ENS identity that settles a signed campaign result end to end with no human step. During the event that result is a signed fixture, not the output of a live verification run (see Out and 4).
 2. A swap on Hedera through SaucerSwap when the creator's preferred coin differs from the treasury's.
 3. A Uniswap v4 swap on Unichain Sepolia when the creator's preferred chain is an EVM chain.
 4. Creator payout preferences resolved live from their own ENS records.
