@@ -21,7 +21,7 @@ Built at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Lucel is the existing produ
 - Where the agent uses it: [`apps/server/src/chain.ts`](apps/server/src/chain.ts) line 64 pays a creator whose ENSIP-31 preference names only Unichain at the address their name gives for that chain (ENSIP-11, line 65); `uniswapOption` (line 120) attaches the live quote. The pay step calls `payUniswap` from [`apps/server/src/runs.ts`](apps/server/src/runs.ts) line 59.
 - First live payout: 0.69825 USDC to ETH for `kemi.eth`. Swap tx hash [`0x803eaea3…118a`](https://sepolia.uniscan.xyz/tx/0x803eaea3277bd22f6e2b48daf5d13419ffbb6ff80d78a47f36e9fc4771cc118a), transfer tx hash [`0x9edb7b93…3818`](https://sepolia.uniscan.xyz/tx/0x9edb7b93d4f38bd9a1a46e45751166ae50e90d384dd03249b5dcc8981d453818), receipt on Hedera topic `0.0.11718541` message 19.
 - Addresses come from env (`UNISWAP_V4_QUOTER`, `UNISWAP_V4_STATEVIEW`, `UNICHAIN_USDC`, `UNISWAP_UNIVERSAL_ROUTER`, `PERMIT2`), declared in [`apps/server/src/env.ts`](apps/server/src/env.ts) lines 39 to 44.
-- Feedback: [FEEDBACK.md](FEEDBACK.md). Developer Feedback Form: submitted on 6 Dec 2026 through [developers.uniswap.org/hackathon-feedback](https://developers.uniswap.org/hackathon-feedback).
+- Feedback: [FEEDBACK.md](FEEDBACK.md). Developer Feedback Form: submitted on 5 Dec 2026 through [developers.uniswap.org/hackathon-feedback](https://developers.uniswap.org/hackathon-feedback).
 
 ### SaucerSwap (Hedera testnet)
 

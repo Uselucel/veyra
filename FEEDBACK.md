@@ -1,6 +1,6 @@
 # Uniswap developer feedback
 
-From building Veyra at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Veyra is a settlement agent: when a creator's ENS payment preference names an EVM chain, it quotes a Uniswap v4 swap on Unichain Sepolia (chain 1301) before choosing how to pay. The quote and the swap are both in `apps/server/src/uniswap.ts`. The swap landed late, on the last day; the section near the end says what got in the way.
+From building Veyra at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Veyra is a settlement agent: when a creator's ENS payment preference names an EVM chain, it quotes a Uniswap v4 swap on Unichain Sepolia (chain 1301) before choosing how to pay. The quote and the swap are both in `apps/server/src/uniswap.ts`. The swap landed late, on the third day; the section near the end says what got in the way.
 
 ## What worked
 
