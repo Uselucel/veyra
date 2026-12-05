@@ -7,6 +7,8 @@ import {
 import { createReader, createRouteAsker } from "@veyra/x402";
 import type { RouteOption, AskRoute } from "@veyra/agent";
 import { env, names } from "./env";
+import { quoteUniswap, uniswapReady } from "./uniswap";
+import { zeroAddress } from "viem";
 
 export const ens = makeEnsClient({ rpcUrl: env.SEPOLIA_RPC_URL });
 const net = env.HEDERA_NETWORK;
@@ -65,7 +67,7 @@ export async function resolveCreator(result: VerifiedResult) {
   } else if (hederaPref) {
     options.push(await swapOption(hederaPref.address, computeShare(result)));
   } else if (prefs.some((p) => p.chainId !== BigInt(chainId))) {
-    options.push({ route: "uniswap", summary: "Creator wants to be paid on an EVM chain; swap on Uniswap v4 there." });
+    options.push(await uniswapOption(prefs.find((p) => p.chainId !== BigInt(chainId))!, computeShare(result)));
   }
   if (!options.length) options.push({ route: "direct", summary: "No usable preference; pay USDC on Hedera." });
   return { account, options, notes: profile.notes, profile };
@@ -99,6 +101,19 @@ async function swapOption(address: string | null, amountIn: bigint): Promise<Rou
     route: "saucerswap",
     summary: `Creator wants token ${tokenOut} on Hedera. SaucerSwap quotes ${formatMinor(qt.amountOut)} for ${formatMinor(amountIn)} USDC, ${(qt.slippageBps / 100).toFixed(2)}% from the pool price; swap, then transfer.`,
     quote: { slippageBps: qt.slippageBps, tokenOut, amountOut: qt.amountOut, expectedOut: qt.expectedOut },
+  };
+}
+
+// The live Uniswap v4 quote for a creator who asked to be paid on Unichain. Execution is not live yet, so the
+// option says so and paying it is refused with nothing spent (PRD 6.3, TO_PRODUCT 5 Dec).
+async function uniswapOption(pref: { chainId: bigint; address: string | null }, amountIn: bigint): Promise<RouteOption> {
+  if (pref.chainId !== 1301n || !uniswapReady()) return { route: "uniswap", summary: `Creator wants to be paid on chain ${pref.chainId}; Uniswap v4 there is not set up.` };
+  const qt = await quoteUniswap(amountIn, (pref.address ?? zeroAddress) as `0x${string}`).catch(() => null);
+  if (!qt) return { route: "uniswap", summary: "Creator wants to be paid on Unichain, but Uniswap v4 has no quote for it." };
+  return {
+    route: "uniswap",
+    summary: `Creator wants to be paid on Unichain. Uniswap v4 quotes ${qt.amountOut} base units for ${formatMinor(amountIn)} USDC, ${(qt.slippageBps / 100).toFixed(2)}% from the pool price. The swap there is not live yet.`,
+    quote: { slippageBps: qt.slippageBps, amountOut: qt.amountOut, expectedOut: qt.expectedOut },
   };
 }
 

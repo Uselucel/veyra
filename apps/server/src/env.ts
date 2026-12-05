@@ -35,6 +35,10 @@ const Env = z.object({
 
 
   UNICHAIN_RPC_URL: z.string().url().default("https://sepolia.unichain.org"),
+  // Uniswap v4 on Unichain Sepolia (developers.uniswap.org, v4 deployments). Set on the host, never in source.
+  UNISWAP_V4_QUOTER: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
+  UNISWAP_V4_STATEVIEW: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
+  UNICHAIN_USDC: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
   EVM_TREASURY_PRIVATE_KEY: opt,
 });
 

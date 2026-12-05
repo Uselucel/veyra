@@ -19,6 +19,7 @@
     "@veyra/x402": "workspace:*",
     "hono": "^4.13.23",
     "pg": "^8.23.1",
+    "viem": "^2.58.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -1,7 +1,7 @@
 // SaucerSwap V2 on Hedera (PRD 6.2): quote by simulating the router against live state, measure slippage
 // against the pool's mid price after its fee, swap with a minimum out, then the caller transfers.
 import { AccountAllowanceApproveTransaction, ContractExecuteTransaction, ContractId, type Client, Status } from "@hiero-ledger/sdk";
-import { decodeFunctionResult, encodeFunctionData, parseAbi, type Hex } from "viem";
+import { decodeFunctionResult, encodeFunctionData, parseAbi, zeroAddress, type Hex } from "viem";
 import { VeyraError } from "@veyra/core";
 import { MIRROR, entityToEvm, parseKey, type HederaNetwork } from "./index";
 
@@ -17,7 +17,6 @@ const POOL = parseAbi([
   "function token0() view returns (address)",
 ]);
 export const FEE_TIERS = [500, 1500, 3000, 10000] as const;
-const ZERO = "0x0000000000000000000000000000000000000000";
 const Q192 = 1n << 192n;
 
 async function mirrorCall(network: HederaNetwork, to: string, data: Hex, from?: string): Promise<Hex> {
@@ -61,7 +60,7 @@ export async function quoteSwap(cfg: SaucerConfig, a: { tokenIn: string; tokenOu
     try {
       const poolHex = await mirrorCall(cfg.network, tokenEvm(cfg.factory), encodeFunctionData({ abi: FACTORY, functionName: "getPool", args: [tin, tout, fee] }));
       const pool = decodeFunctionResult({ abi: FACTORY, functionName: "getPool", data: poolHex });
-      if (pool.toLowerCase() === ZERO) continue;
+      if (pool.toLowerCase() === zeroAddress) continue;
       const [slot, t0] = await Promise.all([
         mirrorCall(cfg.network, pool, encodeFunctionData({ abi: POOL, functionName: "slot0" })),
         mirrorCall(cfg.network, pool, encodeFunctionData({ abi: POOL, functionName: "token0" })),
