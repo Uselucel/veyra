@@ -30,6 +30,9 @@
     a.target = "_blank";
     return a;
   };
+  // An ENS name as a link to its registration on Sepolia, so it can be followed to the registry.
+  const ensUrl = (name) => `https://sepolia.app.ens.domains/${encodeURIComponent(name)}`;
+  const ensLink = (name) => { const a = link(ensUrl(name), name, "ens"); a.title = "Open on ENS"; a.append(icon("l-external-link")); return a; };
   const wrap = (cls, ...kids) => { const n = el("div", cls); n.append(...kids); return n; };
   const chip = (tone, ico) => { const c = el("span", "icc " + tone); c.append(icon("l-" + ico)); return c; };
 
@@ -124,6 +127,10 @@
     $("#who-name").textContent = w.name;
     $("#who-sub").textContent = w.label;
     $("#who-handle").textContent = w.label;
+    for (const a of [$("#who-link"), $("#who-link2")]) {
+      if (isEns(w.label)) { a.href = ensUrl(w.label); a.title = "Open on ENS"; }
+      else { a.removeAttribute("href"); a.removeAttribute("title"); }
+    }
     $("#dline").textContent = dateLine();
     go(viewFor(location.pathname) ?? "payouts", "replace");
     refresh();
@@ -770,7 +777,9 @@
     const c = el("span", "ict " + tone);
     c.append(icon("l-" + ico));
     const t = el("span");
-    t.append(el("b", null, title));
+    const b = el("b");
+    b.append(title);
+    t.append(b);
     if (text) t.append(el("span", null, text));
     d.append(c, t);
     if (right != null) d.append(right instanceof Node ? wrap("r", right) : el("span", "r", right));
@@ -814,7 +823,7 @@
     const id = state.identity ?? {};
     const n = id.names ?? {};
     loadDelegation();
-    $("#ag-name").textContent = n.settler ?? "settler.veyra.eth";
+    $("#ag-name").replaceChildren(ensLink(n.settler ?? "settler.veyra.eth"));
     const busy = live && !live.done;
     $("#ag-now").classList.toggle("busy", Boolean(busy));
     $("#ag-line").textContent = busy ? "Settling a gig now. Watch it on Payouts." : "Ready. It settles on its own when a gig closes.";
@@ -860,13 +869,13 @@
 
     const box = $("#identity");
     box.replaceChildren();
-    line(box, "p", "bot", n.settler ?? "settler.veyra.eth", "Decides the route for each payout. Code fixes the amount and who is paid.", word("agent"));
-    line(box, "n", "landmark", n.treasury ?? "treasury.veyra.eth", "The only account that pays creators.", acctLink(id.treasuryAccount) ?? word("not set up"));
+    line(box, "p", "bot", ensLink(n.settler ?? "settler.veyra.eth"), "Decides the route for each payout. Code fixes the amount and who is paid.", word("agent"));
+    line(box, "n", "landmark", ensLink(n.treasury ?? "treasury.veyra.eth"), "The only account that pays creators.", acctLink(id.treasuryAccount) ?? word("not set up"));
     line(box, "n", "wallet", "Its own wallet", "Pays for each signed result it reads.", acctLink(id.agentAccount) ?? word("not set up"));
     let topic = word("not set up");
     if (id.topic) { topic = link(hashscan("topic", id.topic), "", "acct-id"); topic.append(icon("m-hedera"), document.createTextNode(id.topic)); }
     line(box, "n", "file-check", "Receipts topic", "Every decision and payment, written to Hedera.", topic);
-    line(box, "n", "key-round", n.verifier ?? "verifier.veyra.eth", "The key that signs every result from Lucel.", word(short(id.verifierAddress) || "not set"));
+    line(box, "n", "key-round", ensLink(n.verifier ?? "verifier.veyra.eth"), "The key that signs every result from Lucel.", word(short(id.verifierAddress) || "not set"));
     const da = id.declaredAccount;
     if (da) line(box, da.verified ? "n" : "a", "badge-check", "Its Hedera account, declared", da.verified ? `${da.account ?? short(da.evm)} signed its consent to ${n.settler ?? "settler.veyra.eth"} (ENSIP-28).` : `Declared but ${da.why ?? "not signed"}.`, word(da.verified ? "signed" : "unsigned", da.verified ? "" : "warn"));
     if (id.paymentPreference?.length) line(box, "n", "coins", "Settles in", "Its payment preference record (ENSIP-31).", word(id.paymentPreference.map((p) => (p.token === id.token ? "USDC" : p.token ?? "native") + (p.chainId === "296" ? " on Hedera" : ` on chain ${p.chainId}`)).join(", ")));

@@ -54,6 +54,10 @@ nav a.nv:hover,nav a.ext:hover{background:var(--hover);color:var(--white)}
 nav a.nv[aria-current="page"]{background:var(--signature);color:var(--on-signature)}
 .acct{margin-top:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .who2{display:flex;align-items:center;gap:10px;padding:11px 12px}
+.whoa{display:flex;align-items:center;gap:10px;min-width:0;flex:1;color:inherit;text-decoration:none;border-radius:10px;margin:-4px;padding:4px}
+.whoa>span{min-width:0}
+a.whoa[href]:hover{background:var(--hover)}
+a.whoa[href]:hover b{text-decoration:underline;text-underline-offset:3px}
 .av{border-radius:50%;background:var(--tile);flex:none;object-fit:cover}
 .who2 .av{width:32px;height:32px}
 .who2>span{min-width:0}
@@ -79,7 +83,8 @@ main>section{display:flex;flex-direction:column;gap:16px}
 .bell:hover{color:var(--fg);background:var(--hover)}
 .bell svg{width:17px;height:17px}
 .bell i{position:absolute;top:-4px;right:-4px;min-width:17px;height:17px;border-radius:9px;background:var(--amber);color:var(--bg);font-size:10px;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
-.who{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:var(--pill);padding:5px 12px 5px 6px}
+.who{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:var(--pill);padding:5px 12px 5px 6px;color:inherit;text-decoration:none}
+a.who[href]:hover{background:var(--hover)}
 .who .av{width:28px;height:28px}
 .who b{font-family:"IBM Plex Mono",monospace;font-size:12.5px;font-weight:500;white-space:nowrap}
 
@@ -240,7 +245,10 @@ main>section{display:flex;flex-direction:column;gap:16px}
 .act{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .act:last-child{border-bottom:0}
 .act>span:nth-child(2){min-width:0}
-.act b{display:block;font-size:14px}.act span span{display:block;font-size:12.5px;color:var(--fg-subtle)}
+.act b{display:block;font-size:14px}
+a.ens{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+a.ens:hover{text-decoration:underline;text-underline-offset:3px}
+a.ens svg{width:12px;height:12px;color:var(--fg-subtle);flex:none}.act span span{display:block;font-size:12.5px;color:var(--fg-subtle)}
 .act .r{margin-left:auto;text-align:right;font-family:"IBM Plex Mono",monospace;font-size:13.5px;color:var(--mint);flex:none}
 .act .r .acct-id,.act .r .word{color:var(--fg-muted)}
 .word{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--fg-subtle)}
