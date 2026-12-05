@@ -179,11 +179,11 @@ export async function mintOne(name: string): Promise<void> {
     let sig = row.consent_sig as Hex | null;
     let expires = row.consent_expires ? BigInt(row.consent_expires) : null;
     if (!account || !evm || !sig || !expires) {
-      await put("account", "Hedera account", "on", "Making an account set up for USDC");
-      // Each account costs the treasury about 2.2 HBAR on testnet. Keep enough for payouts and swaps.
+      await put("account", "Hedera account", "on", "Making an account that takes USDC");
+      // Each account costs the treasury about 1.1 HBAR on testnet. Keep enough for payouts and swaps.
       const hbar = await hbarOf(env.TREASURY_ACCOUNT_ID!);
       if (hbar !== null && hbar < env.GUEST_HBAR_FLOOR) throw new Error(`The treasury is down to ${hbar.toFixed(2)} HBAR, below the ${env.GUEST_HBAR_FLOOR} HBAR kept for payouts.`);
-      const a = await createAccountFor(payer(), env.PAYOUT_TOKEN_ID);
+      const a = await createAccountFor(payer());
       expires = BigInt(Math.floor(Date.now() / 1000) + ONE_YEAR);
       sig = await privateKeyToAccount(a.key).signTypedData({
         domain: { name: "ENS Name Owned Accounts", version: "1", chainId: sepolia.id },
@@ -195,7 +195,7 @@ export async function mintOne(name: string): Promise<void> {
       evm = a.evm;
       await q("update guest_names set hedera_account = $2, evm = $3, consent_expires = $4, consent_sig = $5 where name = $1", [name, account, evm, expires.toString(), sig]);
     }
-    await put("account", "Hedera account", "done", `${account}, set up for USDC`);
+    await put("account", "Hedera account", "done", `${account}, takes USDC on arrival`);
 
     current = "name";
     await put("name", `Register ${name}`, "on", "On Sepolia");
