@@ -4,7 +4,7 @@ Lucel proves a creator's views are real. Veyra decides how to pay them, executes
 
 Live demo: **https://veyra.lucel.co**
 
-Built at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Lucel is the existing product; Veyra is the part built during the event. The verification input is a signed fixture during the event.
+Built at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Lucel is the existing product; Veyra is the part built during the event. During the event the agent settles against a signed fixture, not a live verification run: every payout on this page, the live ids included, used a result read from `fixtures/` and signed by the key at `verifier.veyra.eth`. The schema and the signature check are the real ones; only where the view count comes from is staged.
 
 **Pre-event disclosure.** The repository was created on 1 Dec 2026 at 07:45 WAT holding only a LICENSE and a two-line README (a title and one sentence). Every line of project code begins with the first push at 18:48 WAT on 3 Dec, whose head was `ff09c48`. The history was rewritten after that push, so the same starting point now shows as `55137c6` (the PRD) and `01ed3e2` (the first code). GitHub's push log for the repository keeps the original record.
 
@@ -21,7 +21,7 @@ Built at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Lucel is the existing produ
 - Where the agent uses it: [`apps/server/src/chain.ts`](apps/server/src/chain.ts) line 64 pays a creator whose ENSIP-31 preference names only Unichain at the address their name gives for that chain (ENSIP-11, line 65); `uniswapOption` (line 120) attaches the live quote. The pay step calls `payUniswap` from [`apps/server/src/runs.ts`](apps/server/src/runs.ts) line 58.
 - First live payout: 0.69825 USDC to ETH for `kemi.eth`. Swap tx hash [`0x803eaea3…118a`](https://sepolia.uniscan.xyz/tx/0x803eaea3277bd22f6e2b48daf5d13419ffbb6ff80d78a47f36e9fc4771cc118a), transfer tx hash [`0x9edb7b93…3818`](https://sepolia.uniscan.xyz/tx/0x9edb7b93d4f38bd9a1a46e45751166ae50e90d384dd03249b5dcc8981d453818), receipt on Hedera topic `0.0.11718541` message 19.
 - Addresses come from env (`UNISWAP_V4_QUOTER`, `UNISWAP_V4_STATEVIEW`, `UNICHAIN_USDC`, `UNISWAP_UNIVERSAL_ROUTER`, `PERMIT2`), declared in [`apps/server/src/env.ts`](apps/server/src/env.ts) lines 39 to 44.
-- Feedback: [FEEDBACK.md](FEEDBACK.md). Developer Feedback Form: [PLACEHOLDER: link once submitted].
+- Feedback: [FEEDBACK.md](FEEDBACK.md). Developer Feedback Form: submitted on 6 Dec 2026 through [developers.uniswap.org/hackathon-feedback](https://developers.uniswap.org/hackathon-feedback).
 
 ### SaucerSwap (Hedera testnet)
 
