@@ -160,11 +160,11 @@
 
   // A guest types a first name. A ready subname of veyra.eth that matches is theirs at once; otherwise they
   // pick from the wall of ready names, or mint their own and watch each step confirm.
-  let gpick = null, gtyped = "", gmint = null, gtimer = null;
+  let gpick = null, gtyped = "", gmint = null, gtimer = null, gclock = null;
   function gpanel(which) {
     for (const id of ["home", "name", "pick", "mint"]) $("#g-" + id).hidden = id !== which;
     $("#gate").classList.toggle("picking", which === "pick" || which === "mint");
-    if (which !== "mint") { clearInterval(gtimer); gtimer = null; }
+    if (which !== "mint") { clearInterval(gtimer); clearInterval(gclock); gtimer = gclock = null; }
     if (which === "name") setTimeout(() => $("#g-first").focus(), 0);
   }
   const asGuest = (c) => enter({ label: c.name, name: c.first, guest: true });
@@ -259,6 +259,32 @@
     });
   }
 
+  // The mint panel counts down from 60 next to the running step. Past zero it says so in amber, makes picking a
+  // ready name the main action and keeps counting up, so the wait is never hidden.
+  const MINT_SECONDS = 60;
+  function mintBack(primary) {
+    $("#g-mint-back").className = primary ? "btn pri gfull" : "glink";
+    $("#g-mint-back").style.marginTop = primary ? "14px" : "";
+  }
+  function mintClock(t0) {
+    const secs = Math.floor((Date.now() - t0) / 1000);
+    const late = secs >= MINT_SECONDS;
+    const sub = $("#g-mint-sub");
+    sub.textContent = late ? "This is taking longer than usual" : "Each line appears when it confirms on chain.";
+    sub.classList.toggle("late", late);
+    if (late && $("#g-mint-go").hidden) mintBack(true);
+    const items = $$("#g-steps li");
+    const running = items.find((li) => li.classList.contains("on") || li.classList.contains("running")) ?? items.at(-1);
+    $$("#g-steps .cd").forEach((c) => { if (c.parentNode !== running) c.remove(); });
+    if (!running) return;
+    let cd = running.querySelector(".cd");
+    if (!cd) { cd = el("span", "cd"); running.append(cd); }
+    cd.textContent = late ? `${secs}s` : `${MINT_SECONDS - secs}s`;
+    cd.classList.toggle("late", late);
+    cd.setAttribute("aria-label", late ? `${secs} seconds so far` : `About ${MINT_SECONDS - secs} seconds left`);
+  }
+  const mintStop = () => { clearInterval(gtimer); clearInterval(gclock); gtimer = gclock = null; $$("#g-steps .cd").forEach((c) => c.remove()); };
+
   async function startMint() {
     try {
       const r = await api("/guest/mint", { method: "POST", body: JSON.stringify({ first: gtyped }) });
@@ -267,24 +293,31 @@
     $("#g-mint-name").textContent = gmint;
     $("#g-mint-go").hidden = true;
     $("#g-mint-hint").textContent = "";
+    mintBack(false);
     $("#g-steps").replaceChildren(stepItem({ state: "on", label: "Starting" }));
     gpanel("mint");
     const t0 = Date.now();
+    mintClock(t0);
     const poll = async () => {
       const m = await api(`/guest/mint/${encodeURIComponent(gmint)}`).catch(() => null);
-      if (!m) return;
+      if (!m || !gclock) return;
       const shown = m.steps.length ? m.steps : [{ state: "on", label: "Starting" }];
       $("#g-steps").replaceChildren(...shown.map((x) => stepItem({ ...x, state: x.state === "fail" ? "failed" : x.state })));
       if (m.status === "ready") {
-        clearInterval(gtimer);
+        mintStop();
+        $("#g-mint-sub").textContent = "Each line confirmed on chain.";
+        $("#g-mint-sub").classList.remove("late");
+        mintBack(false);
         $("#g-mint-go").hidden = false;
         $("#g-mint-go").textContent = `Continue as ${gmint}`;
         $("#g-mint-hint").textContent = `Done in ${Math.round((Date.now() - t0) / 1000)} seconds.`;
       } else if (m.status === "failed") {
-        clearInterval(gtimer);
+        mintStop();
+        mintBack(true);
         $("#g-mint-hint").textContent = "This one did not finish. Pick a ready name instead.";
-      }
+      } else mintClock(t0);
     };
+    gclock = setInterval(() => mintClock(t0), 1000);
     gtimer = setInterval(poll, 1500);
     poll();
   }
