@@ -174,7 +174,7 @@
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", "false");
       b.tabIndex = i === 0 ? 0 : -1;
-      const tile = el("span", "tile");
+      const tile = el("span", "ptile");
       const img = el("img");
       img.alt = "";
       img.loading = "lazy";

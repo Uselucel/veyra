@@ -366,9 +366,9 @@ button.rrow:last-child{border-bottom:0}
 @media(max-width:640px){.peeps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .peep{display:flex;flex-direction:column;gap:9px;padding:0;border:0;background:none;cursor:pointer;text-align:left;color:var(--fg);transition:transform .18s ease}
 .peep:hover{transform:translateY(-3px)}
-.peep .tile{display:block;width:100%;aspect-ratio:1;border-radius:16px;border:1px solid var(--line);overflow:hidden;transition:border-color .18s ease,box-shadow .18s ease}
-.peep .tile img{display:block;width:100%;height:100%}
-.peep[aria-checked="true"] .tile{border-color:var(--signature);box-shadow:0 0 0 2px var(--signature)}
+.peep .ptile{display:block;width:100%;aspect-ratio:1;border-radius:16px;border:1px solid var(--line);overflow:hidden;transition:border-color .18s ease,box-shadow .18s ease}
+.peep .ptile img{display:block;width:100%;height:100%}
+.peep[aria-checked="true"] .ptile{border-color:var(--signature);box-shadow:0 0 0 2px var(--signature)}
 .peep .nm{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--fg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .peep[aria-checked="true"] .nm{color:var(--fg)}
 .gsteps{margin:4px 0 18px}
