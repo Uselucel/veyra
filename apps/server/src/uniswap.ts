@@ -136,6 +136,20 @@ const fmt = (v: bigint, decimals: number, dp = 8) => {
   return (v / d).toString() + (frac ? "." + frac : "");
 };
 
+// The V4_SWAP input: swap exact USDC in on the quoted pool, settle the USDC from the caller, take the output.
+export function swapInput(qt: Pick<UniswapQuote, "fee" | "tickSpacing">, usdc: Address, out: Address, amountIn: bigint, minOut: bigint): Hex {
+  const [c0, c1] = BigInt(usdc) < BigInt(out) ? [usdc, out] : [out, usdc];
+  const zeroForOne = c0 === usdc;
+  const swapParams = encodeAbiParameters(EXACT_IN_SINGLE, [
+    { poolKey: { currency0: c0, currency1: c1, fee: qt.fee, tickSpacing: qt.tickSpacing, hooks: zeroAddress }, zeroForOne, amountIn, amountOutMinimum: minOut, hookData: "0x" },
+  ]);
+  const settle = encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [usdc, amountIn]);
+  const take = encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [out, minOut]);
+  return encodeAbiParameters([{ type: "bytes" }, { type: "bytes[]" }], [ACTIONS, [swapParams, settle, take]]);
+}
+export const ROUTER_ABI = ROUTER;
+export const V4_SWAP_COMMAND = V4_SWAP;
+
 // Re-quotes after approvals, refuses above the slippage ceiling, re-checks the payout ceilings, swaps with a
 // minimum out on chain, then sends exactly what arrived to the creator. Both transaction hashes come back.
 export async function payUniswap(a: { to: string; tokenOut: string; amountMinor: bigint; maxSlippageBps: number; recheck: () => Promise<void> }) {
@@ -158,14 +172,7 @@ export async function payUniswap(a: { to: string; tokenOut: string; amountMinor:
   await a.recheck();
   const minOut = (qt.expectedOut * BigInt(10_000 - a.maxSlippageBps)) / 10_000n;
 
-  const [c0, c1] = BigInt(usdc) < BigInt(out) ? [usdc, out] : [out, usdc];
-  const zeroForOne = c0 === usdc;
-  const swapParams = encodeAbiParameters(EXACT_IN_SINGLE, [
-    { poolKey: { currency0: c0, currency1: c1, fee: qt.fee, tickSpacing: qt.tickSpacing, hooks: zeroAddress }, zeroForOne, amountIn: a.amountMinor, amountOutMinimum: minOut, hookData: "0x" },
-  ]);
-  const settle = encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [usdc, a.amountMinor]);
-  const take = encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [out, minOut]);
-  const input = encodeAbiParameters([{ type: "bytes" }, { type: "bytes[]" }], [ACTIONS, [swapParams, settle, take]]);
+  const input = swapInput(qt, usdc, out, a.amountMinor, minOut);
   const deadline = BigInt(Math.floor(Date.now() / 1000) + 300);
 
   const before = native ? await client.getBalance({ address: account.address }) : await client.readContract({ address: out, abi: ERC20, functionName: "balanceOf", args: [account.address] });
