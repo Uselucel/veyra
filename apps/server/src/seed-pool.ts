@@ -35,8 +35,9 @@ const insert = (g: PoolGig) =>
 for (let n = 1; n <= PENDING_POOL; n++) await insert(pendingGig(n));
 
 // One unpaid gig for the Unichain creator, so the Uniswap route is always reachable from the app.
+// A failed one counts as used: it may have swapped already, so it replays rather than pays twice.
 const unpaidOn = async (creator: string) =>
-  (await q("select 1 from gigs g where g.creator_ens = $1 and g.state = 'open' and g.stage = 'ready' and not exists (select 1 from payouts p where p.campaign_id = g.campaign_id and p.status in ('paid','paying','queued'))", [creator])).length;
+  (await q("select 1 from gigs g where g.creator_ens = $1 and g.state = 'open' and g.stage = 'ready' and not exists (select 1 from payouts p where p.campaign_id = g.campaign_id and p.status in ('paid','paying','queued','failed'))", [creator])).length;
 if (!(await unpaidOn("kemi.eth"))) {
   for (let n = 1; n <= 99; n++) {
     const g = unichainGig(n);
