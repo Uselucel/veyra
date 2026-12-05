@@ -24,14 +24,27 @@ export type X402Config = {
   fetchImpl?: typeof fetch;
 };
 
-export function createReader(cfg: X402Config) {
+export type PaidRequest = {
+  // What is being bought, for messages: "the verified result", "a route decision".
+  what: string;
+  method?: "GET" | "POST";
+  body?: unknown;
+  timeoutMs?: number;
+};
+
+function makeSigner(cfg: X402Config) {
   const key = cfg.privateKey.startsWith("302")
     ? PrivateKey.fromStringDer(cfg.privateKey)
     : PrivateKey.fromStringECDSA(cfg.privateKey);
-  const signer = createClientHederaSigner(cfg.accountId, key, { network: cfg.network });
+  return createClientHederaSigner(cfg.accountId, key, { network: cfg.network });
+}
 
-  return async function payAndFetchResult(url: string, budget: ReadBudget): Promise<PaidRead> {
+// One HTTP exchange paid over x402 from the agent's wallet, never above min(per read, left today).
+export function createPaidFetch(cfg: X402Config) {
+  const signer = makeSigner(cfg);
+  return async function paidJson(url: string, budget: ReadBudget, req: PaidRequest): Promise<PaidRead> {
     const cap = budget.perReadMinor < budget.remainingTodayMinor ? budget.perReadMinor : budget.remainingTodayMinor;
+    if (cap <= 0n) throw new VeyraError("OVER_LIMIT", "Today's read ceiling is used up. Nothing was paid.", { capMinor: cap.toString() });
     let offered: string | undefined;
     let affordable = 0;
     let chosen: bigint | null = null;
@@ -45,19 +58,25 @@ export function createReader(cfg: X402Config) {
         return ok;
       });
     const paidFetch = wrapFetchWithPayment(cfg.fetchImpl ?? fetch, client);
+    const init: RequestInit = {
+      method: req.method ?? "GET",
+      headers: { accept: "application/json", ...(req.body !== undefined ? { "content-type": "application/json" } : {}) },
+      ...(req.body !== undefined ? { body: JSON.stringify(req.body) } : {}),
+      signal: AbortSignal.timeout(req.timeoutMs ?? 30_000),
+    };
     let res: Response;
     try {
-      res = await paidFetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+      res = await paidFetch(url, init);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (offered !== undefined && affordable === 0) {
-        throw new VeyraError("OVER_LIMIT", "The read price is above the agent's read ceiling. Nothing was paid.", {
+        throw new VeyraError("OVER_LIMIT", `The price of ${req.what} is above the agent's read ceiling. Nothing was paid.`, {
           offered,
           capMinor: cap.toString(),
         });
       }
-      if (offered !== undefined) throw new VeyraError("INVALID_INPUT", `Paying for the verified result failed: ${msg}`);
-      throw new VeyraError("INVALID_INPUT", `Could not fetch the verified result: ${msg}`);
+      if (offered !== undefined) throw new VeyraError("INVALID_INPUT", `Paying for ${req.what} failed: ${msg}`);
+      throw new VeyraError("INVALID_INPUT", `Could not reach the endpoint for ${req.what}: ${msg}`);
     }
     if (res.status === 402) {
       // A refused payment comes back as 402 with the facilitator's reason in PAYMENT-RESPONSE.
@@ -72,11 +91,11 @@ export function createReader(cfg: X402Config) {
         }
       }
       if (reason?.startsWith("insufficient_balance")) {
-        throw new VeyraError("OVER_LIMIT", "The agent's wallet does not hold enough USDC to pay for the result. Nothing was paid.", { offered, reason });
+        throw new VeyraError("OVER_LIMIT", `The agent's wallet does not hold enough USDC to pay for ${req.what}. Nothing was paid.`, { offered, reason });
       }
-      throw new VeyraError("OVER_LIMIT", reason ? `The result endpoint refused the payment: ${reason}. Nothing was paid.` : "The result endpoint still asks for payment. Nothing more was paid.", { offered, ...(reason ? { reason } : {}) });
+      throw new VeyraError("OVER_LIMIT", reason ? `The endpoint refused the payment for ${req.what}: ${reason}. Nothing was paid.` : `The endpoint for ${req.what} still asks for payment. Nothing more was paid.`, { offered, ...(reason ? { reason } : {}) });
     }
-    if (!res.ok) throw new VeyraError("INVALID_INPUT", `The result endpoint answered ${res.status}.`);
+    if (!res.ok) throw new VeyraError("INVALID_INPUT", `The endpoint for ${req.what} answered ${res.status}.`);
     const header = res.headers.get("payment-response") ?? res.headers.get("x-payment-response");
     let payment: PaidRead["payment"] = null;
     if (header) {
@@ -90,15 +109,41 @@ export function createReader(cfg: X402Config) {
       };
     }
     const text = await res.text();
-    if (text.length > 16_384) throw new VeyraError("INVALID_INPUT", "The result is too large.");
+    if (text.length > 16_384) throw new VeyraError("INVALID_INPUT", `The answer for ${req.what} is too large.`);
     let body: unknown;
     try {
       body = JSON.parse(text);
     } catch {
-      throw new VeyraError("INVALID_INPUT", "The result is not JSON.");
+      throw new VeyraError("INVALID_INPUT", `The answer for ${req.what} is not JSON.`);
     }
     return { body, status: res.status, payment };
   };
 }
 
+// pay_and_fetch_result: one signed result per gig.
+export function createReader(cfg: X402Config) {
+  const paid = createPaidFetch(cfg);
+  return (url: string, budget: ReadBudget) => paid(url, budget, { what: "the verified result" });
+}
+
+export type RouteQuestion = {
+  creator: string;
+  amount: string;
+  options: { route: string; summary: string; slippage_percent?: string }[];
+  notes: string[];
+};
+export type RouteAnswer = { route: string; reason: string; payment: PaidRead["payment"] };
+
+// pay_and_ask_route: one route decision per settle run. Lucel holds the reasoning; the agent pays per call.
+export function createRouteAsker(cfg: X402Config) {
+  const paid = createPaidFetch(cfg);
+  return async function payAndAskRoute(url: string, question: RouteQuestion, budget: ReadBudget, timeoutMs = 20_000): Promise<RouteAnswer> {
+    const r = await paid(url, budget, { what: "a route decision", method: "POST", body: question, timeoutMs });
+    const b = r.body as { route?: unknown; reason?: unknown };
+    if (typeof b.route !== "string" || typeof b.reason !== "string") throw new VeyraError("INVALID_INPUT", "The route decision is missing its route or reason.");
+    return { route: b.route, reason: b.reason, payment: r.payment };
+  };
+}
+
 export type PayAndFetchResult = ReturnType<typeof createReader>;
+export type PayAndAskRoute = ReturnType<typeof createRouteAsker>;
