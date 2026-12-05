@@ -1,9 +1,12 @@
-// Tops the demo pool back up to a number of unpaid gigs (default 12). One command on the server:
+// Tops the demo pool back up to a number of unpaid gigs (default 12), and the guest names back up to twenty.
+// One command on the server:
 //   FIXTURES_DIR=~/veyra-data/fixtures node seed-pool.mjs [target]
 // It writes the issuer's result file first, then the gig, both under fixed ids, so it is safe to rerun.
+import "./host-env";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { q } from "./db";
+import { topUp, guestsReady } from "./guests";
 import { poolGig, poolFixture, poolShareMinor, pendingGig, PENDING_POOL, unichainGig, ceilingGig, CEILING_POOL, type PoolGig } from "./demo-pool";
 
 const target = Number(process.argv[2] ?? 12);
@@ -78,4 +81,12 @@ for (let n = 1; n <= 999 && have < target; n++) {
 }
 console.log(added.length ? `added ${added.length}:\n  ${added.join("\n  ")}` : "nothing to add");
 console.log(`unpaid settleable gigs: ${have}`);
+
+if (guestsReady()) {
+  const g = await topUp(undefined, (line) => console.log(line));
+  for (const f of g.failed) console.log(`name failed: ${f}`);
+  console.log(`guest names ready: ${g.ready}${g.minted.length ? ` (minted ${g.minted.length})` : ""}`);
+} else {
+  console.log("guest names: minting is not set up here");
+}
 process.exit(0);
