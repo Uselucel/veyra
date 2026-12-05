@@ -349,3 +349,26 @@ button.rrow:last-child{border-bottom:0}
 .tryout a{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--link);text-decoration:none;margin-top:8px}
 .tryout a svg{width:13px;height:13px;flex:none}
 @media(max-width:900px){.spend{grid-template-columns:1fr}.rrow .when{display:none}}
+
+/* guest names: first name, then a wall of ready names */
+.gate.picking .gleft{display:none}
+.gate.picking .gwrap{grid-template-columns:1fr}
+.gate.picking .box{justify-self:center;width:min(760px,100%);max-width:none}
+.gback{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--fg-subtle);font-size:13px;font-weight:600;cursor:pointer;margin-bottom:14px}
+.gback:hover{color:var(--fg)}.gback svg{width:14px;height:14px}
+.gin{display:block;width:100%;margin:0 0 12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-size:15px}
+.gin:focus{outline:none;border-color:var(--signature)}
+.gfull{width:100%;padding:12px 18px}.gfull:disabled{opacity:.45;cursor:default}
+.glink{display:block;margin:14px auto 0;border:0;background:none;color:var(--fg-subtle);font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.glink:hover{color:var(--fg)}
+.gnote{font-size:12.5px;color:var(--fg-subtle);margin:16px 0 14px;text-align:center}
+.peeps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;max-height:min(56vh,560px);overflow-y:auto;padding:4px}
+@media(max-width:640px){.peeps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.peep{display:flex;flex-direction:column;gap:9px;padding:0;border:0;background:none;cursor:pointer;text-align:left;color:var(--fg);transition:transform .18s ease}
+.peep:hover{transform:translateY(-3px)}
+.peep .tile{display:block;width:100%;aspect-ratio:1;border-radius:16px;border:1px solid var(--line);overflow:hidden;transition:border-color .18s ease,box-shadow .18s ease}
+.peep .tile img{display:block;width:100%;height:100%}
+.peep[aria-checked="true"] .tile{border-color:var(--signature);box-shadow:0 0 0 2px var(--signature)}
+.peep .nm{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--fg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.peep[aria-checked="true"] .nm{color:var(--fg)}
+.gsteps{margin:4px 0 18px}

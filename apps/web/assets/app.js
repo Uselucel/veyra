@@ -149,6 +149,139 @@
     }
   }
 
+  /* ---------- Guest names ---------- */
+
+  // A guest types a first name. A ready subname of veyra.eth that matches is theirs at once; otherwise they
+  // pick from the wall of ready names, or mint their own and watch each step confirm.
+  let gpick = null, gtyped = "", gmint = null, gtimer = null;
+  function gpanel(which) {
+    for (const id of ["home", "name", "pick", "mint"]) $("#g-" + id).hidden = id !== which;
+    $("#gate").classList.toggle("picking", which === "pick" || which === "mint");
+    if (which !== "mint") { clearInterval(gtimer); gtimer = null; }
+    if (which === "name") setTimeout(() => $("#g-first").focus(), 0);
+  }
+  const asGuest = (c) => enter({ label: c.name, name: c.first, guest: true });
+
+  function peeps(names) {
+    const grid = $("#g-peeps");
+    grid.replaceChildren();
+    gpick = null;
+    $("#g-go").disabled = true;
+    $("#g-go").textContent = "Continue";
+    names.forEach((n, i) => {
+      const b = el("button", "peep");
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", "false");
+      b.tabIndex = i === 0 ? 0 : -1;
+      const tile = el("span", "tile");
+      const img = el("img");
+      img.alt = "";
+      img.loading = "lazy";
+      img.src = `/agent/avatar/${n.seed}.svg`;
+      tile.append(img);
+      b.append(tile, el("span", "nm", n.name));
+      b.addEventListener("click", () => choose(b, n));
+      grid.append(b);
+    });
+  }
+  function choose(b, n) {
+    $$("#g-peeps .peep").forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
+    gpick = n;
+    $("#g-go").disabled = false;
+    $("#g-go").textContent = `Continue as ${n.name}`;
+  }
+  function showPick(names, typed) {
+    peeps(names);
+    $("#g-pick-hint").textContent = names.length ? "" : "No ready names right now. Mint your own below.";
+    $("#g-pick-sub").textContent = typed ? `No ready name is ${typed}.veyra.eth. Pick one of these, or mint it for yourself.` : "Pick one of these ready names.";
+    $("#g-own").textContent = `Mint ${typed}.veyra.eth instead, about a minute`;
+    $("#g-own").hidden = !typed;
+    gpanel("pick");
+  }
+
+  function wireGuest() {
+    $$("[data-back]").forEach((b) => b.addEventListener("click", () => gpanel(b.getAttribute("data-back"))));
+    $("#g-name").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const hint = $("#g-name-hint");
+      const first = $("#g-first").value.trim();
+      if (!first) { hint.textContent = "Type your first name."; return; }
+      hint.textContent = "Looking for your name";
+      try {
+        const r = await api("/guest/start", { method: "POST", body: JSON.stringify({ first }) });
+        hint.textContent = "";
+        if (r.claimed) return asGuest(r.claimed);
+        gtyped = r.label;
+        showPick(r.names ?? [], r.label);
+      } catch (err) { hint.textContent = err.message; }
+    });
+    $("#g-peeps").addEventListener("keydown", (e) => {
+      const all = $$("#g-peeps .peep");
+      const i = all.indexOf(document.activeElement);
+      const step = { ArrowRight: 1, ArrowDown: 4, ArrowLeft: -1, ArrowUp: -4 }[e.key];
+      if (i < 0 || !step) return;
+      e.preventDefault();
+      const next = all[Math.max(0, Math.min(all.length - 1, i + step))];
+      next.focus();
+      next.click();
+    });
+    $("#g-go").addEventListener("click", async () => {
+      if (!gpick) return;
+      $("#g-go").disabled = true;
+      try {
+        const r = await api("/guest/claim", { method: "POST", body: JSON.stringify({ name: gpick.name }) });
+        asGuest(r.claimed);
+      } catch (err) {
+        const fresh = await api("/guest/pool").catch(() => ({ names: [] }));
+        peeps(fresh.names);
+        $("#g-pick-hint").textContent = err.message;
+      }
+    });
+    $("#g-own").addEventListener("click", startMint);
+    $("#g-mint-back").addEventListener("click", async () => {
+      const fresh = await api("/guest/pool").catch(() => ({ names: [] }));
+      showPick(fresh.names, gtyped);
+    });
+    $("#g-mint-go").addEventListener("click", async () => {
+      if (!gmint) return;
+      try {
+        const r = await api("/guest/claim", { method: "POST", body: JSON.stringify({ name: gmint }) });
+        asGuest(r.claimed);
+      } catch (err) { $("#g-mint-hint").textContent = err.message; }
+    });
+  }
+
+  async function startMint() {
+    try {
+      const r = await api("/guest/mint", { method: "POST", body: JSON.stringify({ first: gtyped }) });
+      gmint = r.name;
+    } catch (err) { $("#g-pick-hint").textContent = err.message; return; }
+    $("#g-mint-name").textContent = gmint;
+    $("#g-mint-go").hidden = true;
+    $("#g-mint-hint").textContent = "";
+    $("#g-steps").replaceChildren(stepItem({ state: "on", label: "Starting" }));
+    gpanel("mint");
+    const t0 = Date.now();
+    const poll = async () => {
+      const m = await api(`/guest/mint/${encodeURIComponent(gmint)}`).catch(() => null);
+      if (!m) return;
+      const shown = m.steps.length ? m.steps : [{ state: "on", label: "Starting" }];
+      $("#g-steps").replaceChildren(...shown.map((x) => stepItem({ ...x, state: x.state === "fail" ? "failed" : x.state })));
+      if (m.status === "ready") {
+        clearInterval(gtimer);
+        $("#g-mint-go").hidden = false;
+        $("#g-mint-go").textContent = `Continue as ${gmint}`;
+        $("#g-mint-hint").textContent = `Done in ${Math.round((Date.now() - t0) / 1000)} seconds.`;
+      } else if (m.status === "failed") {
+        clearInterval(gtimer);
+        $("#g-mint-hint").textContent = "This one did not finish. Pick a ready name instead.";
+      }
+    };
+    gtimer = setInterval(poll, 1500);
+    poll();
+  }
+
   // Each screen is a real path. "push" adds a history entry, "replace" corrects the address, "pop" is
   // the browser's own back or forward, which has already moved the address.
   function go(v, how = "push") {
@@ -163,7 +296,7 @@
   }
 
   async function refresh() {
-    try { state = await api("/state"); } catch { state = state || { payouts: [], refusals: [], gigs: [], limits: {}, identity: {} }; }
+    try { state = await api("/state" + (who && isEns(who.label) ? "?me=" + encodeURIComponent(who.label) : "")); } catch { state = state || { payouts: [], refusals: [], gigs: [], limits: {}, identity: {} }; }
     await Promise.all([loadMine(), loadWallet()]);
     render();
   }
@@ -1077,7 +1210,8 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     $("#connect").addEventListener("click", connect);
-    $("#guest").addEventListener("click", () => enter({ label: "enzo.eth", name: "Guest", guest: true }));
+    $("#guest").addEventListener("click", () => gpanel("name"));
+    wireGuest();
     $("#leave").addEventListener("click", leave);
     $("#bell").addEventListener("click", () => {
       if (groups().pending.length) { tab = "pending"; go("payouts"); } else go("agent");
