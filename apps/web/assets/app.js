@@ -67,6 +67,8 @@
   const net = () => state?.identity?.network ?? "testnet";
   const netName = () => "Hedera " + net();
   const hashscan = (kind, id, seq) => `https://hashscan.io/${net()}/${kind}/${encodeURIComponent(id)}` + (seq ? `/message/${seq}` : "");
+  // A 0x hash is a Unichain transaction (the Uniswap route); everything else is a Hedera transaction id.
+  const txUrl = (id) => (/^0x[0-9a-fA-F]{64}$/.test(id) ? `https://sepolia.uniscan.xyz/tx/${id}` : hashscan("transaction", id));
   const acctNode = (id) => { const a = link(hashscan("account", id), ""); a.append(icon("m-hedera"), document.createTextNode(id)); a.className = "acct-id"; return a; };
   const acctLink = (id) => (id ? acctNode(id) : null);
 
@@ -768,7 +770,7 @@
 
   function actions(p) {
     const acts = el("div", "macts");
-    const url = p.transfer_tx ? hashscan("transaction", p.transfer_tx) : p.receipt_topic ? hashscan("topic", p.receipt_topic, p.receipt_seq) : null;
+    const url = p.transfer_tx ? txUrl(p.transfer_tx) : p.receipt_topic ? hashscan("topic", p.receipt_topic, p.receipt_seq) : null;
     if (!url) return acts;
     const a = link(url, "HashScan", "btn pri");
     a.append(icon("i-out"));
@@ -794,9 +796,9 @@
         ["Rate and share", `${dollars(p.rate_minor)} CPM · ${pct(p.share_bps)}`],
         ["Account", p.recipient],
         ["Route", p.route],
-        ["Received", p.out_token_id ? `${usdc(p.out_amount_minor ?? "0")} of ${p.out_token_id}` : null],
-        ["Swap", p.swap_tx ? link(hashscan("transaction", p.swap_tx), p.swap_tx) : null],
-        ["Transfer", p.swap_tx && p.transfer_tx ? link(hashscan("transaction", p.transfer_tx), p.transfer_tx) : null],
+        ["Received", p.out_token_id === "ETH" ? `${units(p.out_amount_minor ?? "0", 18, 8)} ETH on Unichain` : p.out_token_id ? `${usdc(p.out_amount_minor ?? "0")} of ${p.out_token_id}` : null],
+        ["Swap", p.swap_tx ? link(txUrl(p.swap_tx), p.swap_tx) : null],
+        ["Transfer", p.swap_tx && p.transfer_tx ? link(txUrl(p.transfer_tx), p.transfer_tx) : null],
         ["Input", p.run_id ? resultRef(p) + " · signed" : null],
         ["Topic", p.receipt_topic ? `${p.receipt_topic} · seq ${p.receipt_seq ?? ""}` : null],
       ]),
@@ -814,7 +816,7 @@
     if (x?.run?.steps?.length) kids.push(ol); else kids.push(el("p", "sub", "The steps for this run were not kept."));
     const decisions = (x?.decisions ?? []).map((d) => [d.kind.replace("_", " "), d.hcs_seq && x.topic ? link(hashscan("topic", x.topic, d.hcs_seq), d.summary) : d.summary]);
     const [b, c] = BADGE[p.status] ?? [p.status, "warn"];
-    kids.push(el("div", "tear"), rows([[p.status === "paid" ? "Paid" : "Amount", el("span", "money", usdc(p.amount_minor) + " USDC")], ["Route", p.route], ["Swap", p.swap_tx ? link(hashscan("transaction", p.swap_tx), p.swap_tx) : null], ["Receipt", p.receipt_topic ? `topic ${p.receipt_topic}` : null], ...decisions]), actions(p));
+    kids.push(el("div", "tear"), rows([[p.status === "paid" ? "Paid" : "Amount", el("span", "money", usdc(p.amount_minor) + " USDC")], ["Route", p.route], ["Swap", p.swap_tx ? link(txUrl(p.swap_tx), p.swap_tx) : null], ["Receipt", p.receipt_topic ? `topic ${p.receipt_topic}` : null], ...decisions]), actions(p));
     openModal("Agent run", b, c, kids, true);
   }
 

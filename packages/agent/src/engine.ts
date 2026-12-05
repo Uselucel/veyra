@@ -25,7 +25,10 @@ export type RouteOption = {
 
 export type Step = { key: string; label: string; detail: string; state: "on" | "done" | "fail"; at: string };
 
-export type PayResult = { transferTx: string; swapTx?: string | null; tokenOut?: string; amountOut?: bigint };
+// outLabel is what arrived, in its own units, when the output is not a 6-decimal token (ETH on Unichain).
+export type PayResult = { transferTx: string; swapTx?: string | null; tokenOut?: string; amountOut?: bigint; outLabel?: string };
+const isSwap = (r: Route) => r === "saucerswap" || r === "uniswap";
+const VENUE: Record<string, string> = { saucerswap: "SaucerSwap", uniswap: "Uniswap v4" };
 
 export type PayoutRow = {
   idempotencyKey: string;
@@ -164,14 +167,15 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
 
     // A swap is checked against the slippage ceiling on its live quote before anything is reserved or spent.
     const option = creator.options.find((o) => o.route === choice.route);
-    if (choice.route === "saucerswap") {
+    if (isSwap(choice.route)) {
+      const venue = VENUE[choice.route];
       const qt = option?.quote;
-      if (!qt?.tokenOut) throw new VeyraError("QUOTE_REJECTED", "There is no live SaucerSwap quote for this payout. Nothing was spent.");
+      if (!qt?.tokenOut) throw new VeyraError("QUOTE_REJECTED", `There is no live ${venue} quote for this payout. Nothing was spent.`);
       current = "quote";
       if (qt.slippageBps > deps.limits.maxSlippageBps) {
         throw new VeyraError(
           "SLIPPAGE_EXCEEDED",
-          `SaucerSwap's quote is ${(qt.slippageBps / 100).toFixed(2)}% under the pool price, above the ${(deps.limits.maxSlippageBps / 100).toFixed(2)}% ceiling. Nothing was spent.`,
+          `${venue}'s quote is ${(qt.slippageBps / 100).toFixed(2)}% under the pool price, above the ${(deps.limits.maxSlippageBps / 100).toFixed(2)}% ceiling. Nothing was spent.`,
           { slippageBps: qt.slippageBps, tokenOut: qt.tokenOut, amountOut: qt.amountOut?.toString() },
         );
       }
@@ -218,9 +222,10 @@ export async function execute(a: {
   step: (key: string, label: string, detail: string, state?: Step["state"]) => void;
 }): Promise<RunOutcome> {
   const { deps, key, result, amount, account } = a;
-  const receiveToken = a.route === "saucerswap" ? a.tokenOut : undefined;
-  if (a.route === "saucerswap" && !receiveToken) throw new VeyraError("QUOTE_REJECTED", "The swap has no output token. Nothing was spent.");
-  if (!(await deps.isAssociated(account, receiveToken))) {
+  const receiveToken = isSwap(a.route) ? a.tokenOut : undefined;
+  if (isSwap(a.route) && !receiveToken) throw new VeyraError("QUOTE_REJECTED", "The swap has no output token. Nothing was spent.");
+  // Token association is a Hedera rule; an EVM address on Unichain receives anything.
+  if (a.route !== "uniswap" && !(await deps.isAssociated(account, receiveToken))) {
     throw new VeyraError("TOKEN_NOT_ASSOCIATED", `${account} is not set up to receive ${receiveToken ?? "this token"}.`);
   }
   if (!a.released) {
@@ -231,7 +236,7 @@ export async function execute(a: {
       throw new VeyraError("ALREADY_PAID", "Already paid.");
     }
   }
-  a.step("pay", "Paid", a.route === "saucerswap" ? "Re-quoting, swapping, then sending" : "Sending", "on");
+  a.step("pay", "Paid", isSwap(a.route) ? "Re-quoting, swapping, then sending" : "Sending", "on");
   let paid: PayResult;
   try {
     paid = await deps.pay({
@@ -249,14 +254,15 @@ export async function execute(a: {
     await deps.store.update(key, { status: "failed" });
     throw e;
   }
+  const got = paid.outLabel ?? `${formatMinor(paid.amountOut ?? 0n)} of ${paid.tokenOut}`;
   a.step("pay", "Paid", paid.swapTx && paid.tokenOut
-    ? `Swapped ${formatMinor(amount)} USDC on SaucerSwap for ${formatMinor(paid.amountOut ?? 0n)} of ${paid.tokenOut}, sent to ${account}`
+    ? `Swapped ${formatMinor(amount)} USDC on ${VENUE[a.route] ?? a.route} for ${got}, sent to ${account}`
     : `${formatMinor(amount)} USDC to ${account}`);
 
   // The receipt is written before the run reports success (PRD 8).
   a.step("receipt", "Filed the receipt", "Writing to Hedera", "on");
   const summary = paid.swapTx && paid.tokenOut
-    ? `Swapped ${formatMinor(amount)} USDC for ${formatMinor(paid.amountOut ?? 0n)} of ${paid.tokenOut} and paid it to ${result.creator.ens}.`
+    ? `Swapped ${formatMinor(amount)} USDC on ${VENUE[a.route] ?? a.route} for ${got} and paid it to ${result.creator.ens}.`
     : `Paid ${formatMinor(amount)} USDC to ${result.creator.ens}.`;
   const seq = await a.trail("paid", summary, {
     campaign: result.campaignId,

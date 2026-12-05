@@ -39,6 +39,10 @@ const Env = z.object({
   UNISWAP_V4_QUOTER: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
   UNISWAP_V4_STATEVIEW: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
   UNICHAIN_USDC: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
+  // The Universal Router whose V4 ExactInputSingleParams has no minHopPriceX36 (the original deployment, not 2.1.2).
+  UNISWAP_UNIVERSAL_ROUTER: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
+  PERMIT2: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
+  // The EVM treasury on Unichain Sepolia: pays the swap and sends what it buys to the creator.
   EVM_TREASURY_PRIVATE_KEY: opt,
 });
 

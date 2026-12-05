@@ -1,6 +1,8 @@
 // Sets up a demo creator's own name on Sepolia: a payout key of its own in ~/.veyra-keys, the EVM address,
 // and the Hedera account declared per ENSIP-28 with consent signed by that key (not a coin type).
 // PREFER_TOKEN=0.0.x adds an ENSIP-31 payment preference for that HTS token on Hedera.
+// PREFER_CHAIN=1301 instead makes an EVM-only creator: an ENSIP-31 preference for native ETH on that chain and
+// the ENSIP-11 address for it, with no Hedera declaration (the agent pays them through Uniswap v4 there).
 // Run after `node scripts/ens-register.mjs <label>`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -18,7 +20,8 @@ const keysFile = join(keysDir, "keys.json");
 const keys = JSON.parse(readFileSync(keysFile, "utf8"));
 const { resolver } = JSON.parse(readFileSync(join(keysDir, `ens-${label}.json`), "utf8"));
 const hederaChainId = Number(process.env.HEDERA_CHAIN_ID ?? 296);
-const description = process.env.CREATOR_DESCRIPTION ?? "Creator. Paid in USDC on Hedera.";
+const preferChain = process.env.PREFER_CHAIN ? Number(process.env.PREFER_CHAIN) : null;
+const description = process.env.CREATOR_DESCRIPTION ?? (preferChain ? "Creator. Paid in ETH on Unichain." : "Creator. Paid in USDC on Hedera.");
 
 keys[`creator:${label}`] ??= generatePrivateKey();
 writeFileSync(keysFile, JSON.stringify(keys, null, 2) + "\n", { mode: 0o600 });
@@ -51,13 +54,20 @@ const signature = await creatorAcct.signTypedData({
   message: { node: namehash(name), accountChainId: BigInt(hederaChainId), account: payout, expiresAt },
 });
 const call = (functionName, args) => encodeFunctionData({ abi, functionName, args });
-const calls = [
-  call("setAddress", [dns, 60n, payout]),
-  call("setData", [dns, `accounts[${hederaChainId}]`, encodeAbiParameters([{ type: "address" }], [payout])]),
-  call("setData", [dns, `accounts[${hederaChainId}][${payout.toLowerCase()}]`, encodeAbiParameters([{ type: "uint256" }, { type: "bytes" }], [expiresAt, signature])]),
-  call("setText", [dns, "description", description]),
-];
-if (process.env.PREFER_TOKEN) {
+const calls = preferChain
+  ? [
+      call("setAddress", [dns, 60n, payout]),
+      call("setAddress", [dns, BigInt((0x80000000 | preferChain) >>> 0), payout]),
+      call("setText", [dns, "description", description]),
+      call("setData", [dns, "payment-preference", e7930(preferChain)]),
+    ]
+  : [
+      call("setAddress", [dns, 60n, payout]),
+      call("setData", [dns, `accounts[${hederaChainId}]`, encodeAbiParameters([{ type: "address" }], [payout])]),
+      call("setData", [dns, `accounts[${hederaChainId}][${payout.toLowerCase()}]`, encodeAbiParameters([{ type: "uint256" }, { type: "bytes" }], [expiresAt, signature])]),
+      call("setText", [dns, "description", description]),
+    ];
+if (process.env.PREFER_TOKEN && !preferChain) {
   const num = BigInt(process.env.PREFER_TOKEN.split(".")[2]);
   calls.push(call("setData", [dns, "payment-preference", e7930(hederaChainId, `0x${hex(num, 20)}`)]));
 }
