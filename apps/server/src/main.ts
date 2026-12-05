@@ -35,6 +35,17 @@ const agent = new Hono();
 const revision = process.env.REVISION ?? (existsSync("REVISION") ? readFileSync("REVISION", "utf8").trim() : "dev");
 agent.get("/health", async (c) => c.json({ ok: true, db: await dbOk(), hedera: Boolean(chain.hedera), revision }));
 
+const guestAccounts = new Map<string, { at: number; value: Promise<string | null> }>();
+const guestAccount = (name: string) => {
+  let hit = guestAccounts.get(name);
+  if (!hit || Date.now() - hit.at > 60_000) {
+    hit = { at: Date.now(), value: chain.creatorAccount(name).catch(() => null) };
+    if (guestAccounts.size > 500) guestAccounts.clear();
+    guestAccounts.set(name, hit);
+  }
+  return hit.value;
+};
+
 let ident: { at: number; value: Promise<Record<string, unknown>> } | null = null;
 const creatorAccounts = async () => {
   const out: Record<string, string | null> = {};
@@ -58,6 +69,9 @@ agent.get("/state", async (c) => {
   const L = chain.limits;
   const me = (c.req.query("me") ?? "").toLowerCase();
   const gigs = await loadGigs(ENS_NAME.test(me) ? me : undefined).catch(() => []);
+  // A guest's own name is not among the demo creators, so its account is looked up here.
+  const creators = (id as { creators?: Record<string, string | null> }).creators ?? {};
+  const mine = ENS_NAME.test(me) && !(me in creators) ? { ...id, creators: { ...creators, [me]: await guestAccount(me) } } : id;
   const runIds = gigs.map((g) => g.run_id).filter((x): x is string => Boolean(x));
   const payouts = pool
     ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, out_token_id, out_amount_minor::text, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts where run_id = any($1) or status = 'queued' order by created_at desc", [runIds]).catch(() => [])
@@ -91,7 +105,7 @@ agent.get("/state", async (c) => {
     : [{ results: null, routes: null }];
   return c.json(
     serialize({
-      identity: id,
+      identity: mine,
       runs,
       trail,
       spend: { resultsMinor: spend?.results ?? "0", routesMinor: spend?.routes ?? "0", budgetMinor: L.readsPerDayMinor },
