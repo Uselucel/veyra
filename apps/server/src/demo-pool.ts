@@ -151,3 +151,24 @@ export function unichainGig(n: number): PoolGig {
     sort: 80 + n,
   };
 }
+
+// Try to break it, "Go over the ceiling": a signed result worth more than the per-payout ceiling. Settling it
+// queues the payout for the review window instead of paying. It is never listed among the gigs.
+export function ceilingGig(): PoolGig {
+  return {
+    id: "gig_try_ceiling",
+    campaignId: "cmp_try_ceiling",
+    creator: "enzo.eth",
+    brand: "Big Brand",
+    title: "Over the ceiling",
+    platform: "x",
+    state: "active",
+    stage: null,
+    // 500,000 views at $1 CPM, 70% to the creator: 350 USDC, above the 250 USDC per-payout ceiling.
+    views: 500_000,
+    rateMinor: 1_000_000,
+    shareBps: 7000,
+    closes: null,
+    sort: 9999,
+  };
+}
