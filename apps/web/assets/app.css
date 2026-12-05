@@ -292,14 +292,14 @@ main>section{display:flex;flex-direction:column;gap:16px}
 .tile b.mint{color:var(--mint)}
 .tile i{display:block;font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--fg-subtle);margin-top:8px}
 /* icon chips: solid for card headings, soft for stat tiles */
-.icc{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none}
-.icc svg{width:17px;height:17px}
+.icc{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none;line-height:0}
+.icc svg{display:block;width:17px;height:17px}
 .icc.p{background:var(--signature);color:var(--on-signature)}
 .icc.m{background:var(--mint);color:var(--ink)}
 .icc.a{background:var(--amber);color:var(--ink)}
 .icc.n{background:var(--tile);color:var(--fg-muted)}
-.ict{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none}
-.ict svg{width:16px;height:16px}
+.ict{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none;line-height:0}
+.ict svg{display:block;width:16px;height:16px}
 .ict.p{background:color-mix(in srgb,var(--signature) 18%,transparent);color:var(--link)}
 .ict.m{background:color-mix(in srgb,var(--mint) 16%,transparent);color:var(--mint)}
 .ict.a{background:color-mix(in srgb,var(--amber) 16%,transparent);color:var(--amber)}
