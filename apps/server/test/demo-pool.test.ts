@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { poolGig, poolFixture, poolShareMinor } from "../src/demo-pool";
+import { poolGig, poolFixture, poolShareMinor, pendingGig, PENDING_POOL } from "../src/demo-pool";
 
 describe("demo pool", () => {
   const first = Array.from({ length: 12 }, (_, i) => poolGig(i + 1));
@@ -26,5 +26,12 @@ describe("demo pool", () => {
   it("signs the same numbers the card shows", () => {
     const g = first[3]!;
     expect(poolFixture(g)).toMatchObject({ campaignId: g.campaignId, creator: { ens: g.creator }, verifiedViews: g.views, creatorShareBps: g.shareBps, rate: { amountMinor: g.rateMinor } });
+  });
+
+  it("keeps fixed collecting gigs for the Pending tab, apart from the settleable pool", () => {
+    const pend = Array.from({ length: PENDING_POOL }, (_, i) => pendingGig(i + 1));
+    expect(pend.every((g) => g.state === "open" && g.stage === "collecting")).toBe(true);
+    expect(new Set([...pend, ...first].map((g) => g.id)).size).toBe(PENDING_POOL + 12);
+    expect(() => pendingGig(PENDING_POOL + 1)).toThrow();
   });
 });

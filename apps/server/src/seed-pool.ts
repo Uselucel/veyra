@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { q } from "./db";
-import { poolGig, poolFixture, poolShareMinor } from "./demo-pool";
+import { poolGig, poolFixture, poolShareMinor, pendingGig, PENDING_POOL, type PoolGig } from "./demo-pool";
 
 const target = Number(process.argv[2] ?? 12);
 const dir = process.env.FIXTURES_DIR;
@@ -24,6 +24,16 @@ const unpaid = async () =>
     )[0]!.n,
   );
 
+const insert = (g: PoolGig) =>
+  q(
+    `insert into gigs (id, campaign_id, creator_ens, brand, title, state, stage, verified_views, rate_minor, share_bps, closes, platform, post, sort)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,null,$13) on conflict (id) do nothing`,
+    [g.id, g.campaignId, g.creator, g.brand, g.title, g.state, g.stage, g.views, g.rateMinor, g.shareBps, g.closes, g.platform, g.sort],
+  );
+
+// The Pending tab's gigs: always there, never settleable, so they don't count toward the target.
+for (let n = 1; n <= PENDING_POOL; n++) await insert(pendingGig(n));
+
 let have = await unpaid();
 const added: string[] = [];
 for (let n = 1; n <= 999 && have < target; n++) {
@@ -32,11 +42,7 @@ for (let n = 1; n <= 999 && have < target; n++) {
   if (exists) continue;
   const file = join(dir, `${g.campaignId}.json`);
   if (!existsSync(file)) writeFileSync(file, JSON.stringify(poolFixture(g), null, 2) + "\n");
-  await q(
-    `insert into gigs (id, campaign_id, creator_ens, brand, title, state, stage, verified_views, rate_minor, share_bps, closes, platform, post, sort)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,null,$13) on conflict (id) do nothing`,
-    [g.id, g.campaignId, g.creator, g.brand, g.title, g.state, g.stage, g.views, g.rateMinor, g.shareBps, g.closes, g.platform, g.sort],
-  );
+  await insert(g);
   have++;
   added.push(`${g.id} ${g.creator} ${g.state}${g.stage ? `/${g.stage}` : ""} ${(Number(poolShareMinor(g)) / 1e6).toFixed(2)} USDC`);
 }

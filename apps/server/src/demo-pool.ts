@@ -10,7 +10,7 @@ export type PoolGig = {
   title: string;
   platform: Platform;
   state: "active" | "open";
-  stage: "ready" | null;
+  stage: "ready" | "collecting" | null;
   views: number;
   rateMinor: number;
   shareBps: number;
@@ -99,3 +99,32 @@ export function poolFixture(g: PoolGig) {
 }
 
 export const poolShareMinor = (g: PoolGig) => ((BigInt(g.views) * BigInt(g.rateMinor)) / 1000n * BigInt(g.shareBps)) / 10_000n;
+
+// Two gigs still collecting views, so the Pending tab is never empty. They settle only once they close,
+// so a judge sees them waiting, not a button. Fixed ids like the rest: rerunning writes nothing new.
+export const PENDING_POOL = 2;
+export function pendingGig(n: number): PoolGig {
+  if (!Number.isInteger(n) || n < 1 || n > PENDING_POOL) throw new Error(`pending pool numbers run from 1 to ${PENDING_POOL}`);
+  const id = String(n).padStart(2, "0");
+  const [creator, platform, brand, title, views, rateMinor] = (
+    [
+      ["amaka.eth", "instagram", "Ade Threads", "Owambe lookbook", 3140, 750_000],
+      ["tobi.eth", "youtube", "Bolt Fibre", "Home internet review", 2275, 1_000_000],
+    ] as const
+  )[n - 1]!;
+  return {
+    id: `gig_pool_p${id}`,
+    campaignId: `cmp_pool_p${id}`,
+    creator,
+    brand,
+    title,
+    platform,
+    state: "open",
+    stage: "collecting",
+    views,
+    rateMinor,
+    shareBps: 7000,
+    closes: n === 1 ? "closes Sun" : "closes Mon",
+    sort: 90 + n,
+  };
+}
