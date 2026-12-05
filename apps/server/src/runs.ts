@@ -52,6 +52,11 @@ function deps(runId: string, fixture: { campaignId: string; creator: string }): 
         // paySwap re-quotes, then runs recheck() between that quote and the swap.
         return chain.paySwap({ to, tokenOut, amountMinor, memo, maxSlippageBps: chain.limits.maxSlippageBps, recheck });
       }
+      if (route === "uniswap") {
+        if (!tokenOut) throw new VeyraError("QUOTE_REJECTED", "The swap has no output token. Nothing was spent.");
+        // payUniswap re-quotes on the deepest pool, then runs recheck() between that quote and the swap.
+        return chain.payUniswap({ to, tokenOut, amountMinor, maxSlippageBps: chain.limits.maxSlippageBps, recheck });
+      }
       await recheck();
       if (route !== "direct") throw new VeyraError("SWAP_FAILED", `The ${route} route is not live yet. Nothing was spent.`);
       const r = await chain.payDirect(to, amountMinor, memo);

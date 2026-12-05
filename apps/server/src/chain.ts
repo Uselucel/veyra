@@ -1,5 +1,5 @@
 import { VeyraError, watDayStart, computeShare, formatMinor, type VerifiedResult, DEFAULT_LIMITS } from "@veyra/core";
-import { makeEnsClient, readPayoutProfile, resolveVerifier, getText, getAddr, getData, agentRegistrationKey, parse7930List, readOwnedAccounts, verifyRegistryEntry } from "@veyra/ens";
+import { makeEnsClient, readPayoutProfile, resolveVerifier, getText, getAddr, getData, agentRegistrationKey, parse7930List, readOwnedAccounts, verifyRegistryEntry, evmCoinType } from "@veyra/ens";
 import {
   makeClient, accountForEvm, isAssociated, htsTransfer, hcsWrite, entityToEvm, HEDERA_CHAIN_ID, tokenBalance, evmForAccount,
   quoteSwap, swapExactIn, approveRouter, MIRROR, type SaucerConfig, type SwapQuote,
@@ -7,7 +7,8 @@ import {
 import { createReader, createRouteAsker } from "@veyra/x402";
 import type { RouteOption, AskRoute } from "@veyra/agent";
 import { env, names } from "./env";
-import { quoteUniswap, uniswapReady } from "./uniswap";
+import { quoteUniswap, uniswapReady, uniswapPayable, payUniswap } from "./uniswap";
+export { payUniswap };
 import { zeroAddress } from "viem";
 
 export const ens = makeEnsClient({ rpcUrl: env.SEPOLIA_RPC_URL });
@@ -53,8 +54,19 @@ export async function verifierAddress() {
   return addr;
 }
 
+export const UNICHAIN_SEPOLIA = 1301;
+
 export async function resolveCreator(result: VerifiedResult) {
   const profile = await readPayoutProfile(ens, result.creator.ens, chainId);
+  // A creator who asks only for Unichain is paid there, at the address their own name gives for that chain
+  // (ENSIP-11), falling back to their Ethereum address. They need no Hedera account.
+  const prefs0 = profile.preferences;
+  if (prefs0.length && prefs0.every((p) => p.chainId === BigInt(UNICHAIN_SEPOLIA))) {
+    const onChain = await getAddr(ens, profile.name, evmCoinType(UNICHAIN_SEPOLIA)).catch(() => null);
+    const evm = (onChain ?? profile.evm) as string | null;
+    if (!evm) throw new VeyraError("ENS_UNRESOLVED", `${profile.name} asks to be paid on Unichain but names no address there.`);
+    return { account: evm, options: [await uniswapOption(prefs0[0]!, computeShare(result))], notes: profile.notes, profile };
+  }
   if (!profile.hederaEvm) throw new VeyraError("ENS_UNRESOLVED", `${profile.name} has no Hedera address.`);
   const account = await accountForEvm(net, profile.hederaEvm);
   if (!account) throw new VeyraError("ENS_UNRESOLVED", `${profile.name} points at a Hedera address with no account.`);
@@ -104,16 +116,16 @@ async function swapOption(address: string | null, amountIn: bigint): Promise<Rou
   };
 }
 
-// The live Uniswap v4 quote for a creator who asked to be paid on Unichain. Execution is not live yet, so the
-// option says so and paying it is refused with nothing spent (PRD 6.3, TO_PRODUCT 5 Dec).
+// The live Uniswap v4 quote for a creator who asked to be paid on Unichain, on the deepest pool.
 async function uniswapOption(pref: { chainId: bigint; address: string | null }, amountIn: bigint): Promise<RouteOption> {
-  if (pref.chainId !== 1301n || !uniswapReady()) return { route: "uniswap", summary: `Creator wants to be paid on chain ${pref.chainId}; Uniswap v4 there is not set up.` };
+  if (pref.chainId !== BigInt(UNICHAIN_SEPOLIA) || !uniswapReady()) return { route: "uniswap", summary: `Creator wants to be paid on chain ${pref.chainId}; Uniswap v4 there is not set up.` };
   const qt = await quoteUniswap(amountIn, (pref.address ?? zeroAddress) as `0x${string}`).catch(() => null);
   if (!qt) return { route: "uniswap", summary: "Creator wants to be paid on Unichain, but Uniswap v4 has no quote for it." };
+  const what = qt.tokenOut === zeroAddress ? "ETH" : `token ${qt.tokenOut}`;
   return {
     route: "uniswap",
-    summary: `Creator wants to be paid on Unichain. Uniswap v4 quotes ${qt.amountOut} base units for ${formatMinor(amountIn)} USDC, ${(qt.slippageBps / 100).toFixed(2)}% from the pool price. The swap there is not live yet.`,
-    quote: { slippageBps: qt.slippageBps, amountOut: qt.amountOut, expectedOut: qt.expectedOut },
+    summary: `Creator wants ${what} on Unichain. Uniswap v4 quotes ${qt.amountOut} base units for ${formatMinor(amountIn)} USDC on its deepest pool, ${(qt.slippageBps / 100).toFixed(2)}% from the pool price; swap, then transfer.${uniswapPayable() ? "" : " Paying there is not set up on this server."}`,
+    quote: { slippageBps: qt.slippageBps, tokenOut: qt.tokenOut, amountOut: qt.amountOut, expectedOut: qt.expectedOut },
   };
 }
 
