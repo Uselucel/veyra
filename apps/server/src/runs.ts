@@ -86,6 +86,11 @@ export async function startRun(gigId: string, opts: { seeding?: boolean } = {}):
        out.status === "refused" ? out.code : null, out.status === "refused" ? out.message : null,
        "decidedBy" in out ? out.decidedBy : null, JSON.stringify(l.steps)],
     ).catch(() => null);
+    // A paid pool gig moves to Completed with its run, so the next press goes to an unpaid gig. gig_demo_001 is
+    // kept paid in place on purpose, to show the replay.
+    if (out.status === "paid" || out.status === "queued") {
+      await q("update gigs set state='completed', stage=null, run_id=$2 where campaign_id=$1 and id like 'gig_pool_%' and state <> 'completed'", [fixture.campaignId, id]).catch(() => null);
+    }
     for (const fn of l.listeners) fn({ type: "done", data: serialize(out) });
     setTimeout(() => live.delete(id), 10 * 60_000);
   })();
