@@ -50,7 +50,7 @@ agent.get("/state", async (c) => {
   const gigs = await loadGigs().catch(() => []);
   const runIds = gigs.map((g) => g.run_id).filter((x): x is string => Boolean(x));
   const payouts = pool
-    ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts where run_id = any($1) or status = 'queued' order by created_at desc", [runIds]).catch(() => [])
+    ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, out_token_id, out_amount_minor::text, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts where run_id = any($1) or status = 'queued' order by created_at desc", [runIds]).catch(() => [])
     : [];
   const refusals = pool
     ? await q(
@@ -118,7 +118,7 @@ agent.post("/payouts/:key/stop", async (c) => {
 agent.get("/runs/:id/payout", async (c) => {
   const id = c.req.param("id");
   if (!/^run_[0-9a-f]{12}$/.test(id)) return c.json({ error: "not found" }, 404);
-  const [p] = await q("select p.idempotency_key, p.campaign_id, p.creator_ens, p.recipient, p.amount_minor::text, p.route, p.status, p.release_at, p.transfer_tx, p.swap_tx, p.receipt_topic, p.receipt_seq, p.views, p.rate_minor, p.share_bps, p.created_at, p.paid_at, p.run_id from payouts p join runs r on r.idempotency_key = p.idempotency_key where r.id = $1", [id]).catch(() => []);
+  const [p] = await q("select p.idempotency_key, p.campaign_id, p.creator_ens, p.recipient, p.amount_minor::text, p.route, p.status, p.release_at, p.transfer_tx, p.swap_tx, p.out_token_id, p.out_amount_minor::text, p.receipt_topic, p.receipt_seq, p.views, p.rate_minor, p.share_bps, p.created_at, p.paid_at, p.run_id from payouts p join runs r on r.idempotency_key = p.idempotency_key where r.id = $1", [id]).catch(() => []);
   return p ? c.json(serialize(p)) : c.json({ error: "not found" }, 404);
 });
 

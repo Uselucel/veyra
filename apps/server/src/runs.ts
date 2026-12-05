@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { settle, execute, withFallback, makeRemoteDecider, type Deps, type Step, type RunOutcome } from "@veyra/agent";
-import { VeyraError, watDayStart, computeShare, type VerifiedResult } from "@veyra/core";
+import { VeyraError, watDayStart, computeShare, isOperational, type VerifiedResult } from "@veyra/core";
 import { env } from "./env";
 import { q, pool } from "./db";
 import { pgStore } from "./store";
@@ -46,9 +46,14 @@ function deps(runId: string, fixture: { campaignId: string; creator: string }): 
     verifierAddress: chain.verifierAddress,
     resolveCreator: chain.resolveCreator,
     isAssociated: chain.associated,
-    pay: async ({ route, to, amountMinor, memo, recheck }) => {
+    pay: async ({ route, to, amountMinor, memo, tokenOut, recheck }) => {
+      if (route === "saucerswap") {
+        if (!tokenOut) throw new VeyraError("QUOTE_REJECTED", "The swap has no output token. Nothing was spent.");
+        // paySwap re-quotes, then runs recheck() between that quote and the swap.
+        return chain.paySwap({ to, tokenOut, amountMinor, memo, maxSlippageBps: chain.limits.maxSlippageBps, recheck });
+      }
       await recheck();
-      if (route !== "direct") throw new VeyraError("SWAP_FAILED", `The ${route} route is not live yet.`);
+      if (route !== "direct") throw new VeyraError("SWAP_FAILED", `The ${route} route is not live yet. Nothing was spent.`);
       const r = await chain.payDirect(to, amountMinor, memo);
       return { transferTx: r.transactionId };
     },
@@ -74,7 +79,7 @@ export async function startRun(gigId: string, opts: { seeding?: boolean } = {}):
     const out = await settle(id, deps(id, fixture)).catch((e): RunOutcome => ({ status: "refused", code: "PAY_FAILED", message: String(e) }));
     const l = live.get(id)!;
     l.done = out;
-    const status = out.status === "paid" ? "paid" : out.status === "queued" ? "queued" : out.status === "replayed" ? "replayed" : "refused";
+    const status = out.status === "refused" ? (isOperational(out.code) ? "failed" : "refused") : out.status;
     await q(
       "update runs set status=$2, route=$3, amount_minor=$4, error_code=$5, error_message=$6, decided_by=$7, steps=$8, finished_at=now() where id=$1",
       [id, status, "payout" in out ? out.payout.route : null, "payout" in out ? out.payout.amountMinor.toString() : null,

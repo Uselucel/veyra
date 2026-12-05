@@ -39,9 +39,10 @@ export function pgStore(topicId: string | undefined): Store {
       await q(
         `update payouts set
            status = coalesce($2, status), transfer_tx = coalesce($3, transfer_tx), swap_tx = coalesce($4, swap_tx),
-           receipt_seq = coalesce($5, receipt_seq), paid_at = case when $2 = 'paid' then now() else paid_at end
+           receipt_seq = coalesce($5, receipt_seq), paid_at = case when $2 = 'paid' then now() else paid_at end,
+           out_token_id = coalesce($6, out_token_id), out_amount_minor = coalesce($7, out_amount_minor)
          where idempotency_key = $1`,
-        [key, p.status ?? null, p.transferTx ?? null, p.swapTx ?? null, p.receiptSeq ?? null],
+        [key, p.status ?? null, p.transferTx ?? null, p.swapTx ?? null, p.receiptSeq ?? null, p.outTokenId ?? null, p.outAmountMinor?.toString() ?? null],
       );
     },
     async decision(runId, kind, summary, detail, seq) {

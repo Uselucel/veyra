@@ -1,7 +1,8 @@
-import { VeyraError, watDayStart, type VerifiedResult, DEFAULT_LIMITS } from "@veyra/core";
+import { VeyraError, watDayStart, computeShare, formatMinor, type VerifiedResult, DEFAULT_LIMITS } from "@veyra/core";
 import { makeEnsClient, readPayoutProfile, resolveVerifier, getText, getAddr, getData, agentRegistrationKey, parse7930List, readOwnedAccounts, verifyRegistryEntry } from "@veyra/ens";
 import {
   makeClient, accountForEvm, isAssociated, htsTransfer, hcsWrite, entityToEvm, HEDERA_CHAIN_ID, tokenBalance, evmForAccount,
+  quoteSwap, swapExactIn, approveRouter, MIRROR, type SaucerConfig, type SwapQuote,
 } from "@veyra/hedera";
 import { createReader, createRouteAsker } from "@veyra/x402";
 import type { RouteOption, AskRoute } from "@veyra/agent";
@@ -62,12 +63,71 @@ export async function resolveCreator(result: VerifiedResult) {
   if (!prefs.length || (hederaPref && (hederaPref.address ?? "").toLowerCase() === payoutEvm)) {
     options.push({ route: "direct", summary: "Treasury holds the coin the creator asked for, on Hedera." });
   } else if (hederaPref) {
-    options.push({ route: "saucerswap", summary: "Creator wants another Hedera token; swap on SaucerSwap, then transfer." });
+    options.push(await swapOption(hederaPref.address, computeShare(result)));
   } else if (prefs.some((p) => p.chainId !== BigInt(chainId))) {
     options.push({ route: "uniswap", summary: "Creator wants to be paid on an EVM chain; swap on Uniswap v4 there." });
   }
   if (!options.length) options.push({ route: "direct", summary: "No usable preference; pay USDC on Hedera." });
   return { account, options, notes: profile.notes, profile };
+}
+
+export const saucer: SaucerConfig = { network: net, router: env.SAUCERSWAP_ROUTER, factory: env.SAUCERSWAP_FACTORY };
+let treasuryEvmCache: string | null = null;
+async function treasuryEvm(): Promise<string> {
+  if (!env.TREASURY_ACCOUNT_ID) throw new VeyraError("PAY_FAILED", "The treasury account is not set up yet.");
+  treasuryEvmCache ??= (await evmForAccount(net, env.TREASURY_ACCOUNT_ID)) ?? entityToEvm(env.TREASURY_ACCOUNT_ID);
+  return treasuryEvmCache;
+}
+
+// A Hedera preference is only swappable when it names an HTS token (a long-zero address); anything else is refused.
+export function htsTokenFrom(address: string | null): string | null {
+  if (!address || !/^0x0{24}[0-9a-f]{16}$/i.test(address)) return null;
+  return `0.0.${BigInt(`0x${address.slice(26)}`)}`;
+}
+
+export async function quote(tokenOut: string, amountIn: bigint): Promise<SwapQuote> {
+  return quoteSwap(saucer, { tokenIn: env.PAYOUT_TOKEN_ID, tokenOut, amountIn, payerEvm: await treasuryEvm() });
+}
+
+async function swapOption(address: string | null, amountIn: bigint): Promise<RouteOption> {
+  const tokenOut = htsTokenFrom(address);
+  if (!tokenOut) return { route: "saucerswap", summary: "Creator wants a Hedera asset that is not an HTS token; there is nothing to swap into." };
+  // The live quote, read before deciding (PRD 2.1). If there is none, the option carries no quote and the run refuses it.
+  const qt = await quote(tokenOut, amountIn).catch(() => null);
+  if (!qt) return { route: "saucerswap", summary: `Creator wants token ${tokenOut} on Hedera, but SaucerSwap has no quote for it.` };
+  return {
+    route: "saucerswap",
+    summary: `Creator wants token ${tokenOut} on Hedera. SaucerSwap quotes ${formatMinor(qt.amountOut)} for ${formatMinor(amountIn)} USDC, ${(qt.slippageBps / 100).toFixed(2)}% from the pool price; swap, then transfer.`,
+    quote: { slippageBps: qt.slippageBps, tokenOut, amountOut: qt.amountOut, expectedOut: qt.expectedOut },
+  };
+}
+
+// Re-quotes after the ceilings are re-checked, refuses above the slippage ceiling, swaps with a minimum out,
+// then transfers what arrived. Both transaction ids come back for the receipt.
+export async function paySwap(a: { to: string; tokenOut: string; amountMinor: bigint; memo: string; maxSlippageBps: number; recheck: () => Promise<void> }) {
+  if (!treasuryClient || !env.TREASURY_ACCOUNT_ID || !env.TREASURY_PRIVATE_KEY) throw new VeyraError("PAY_FAILED", "The treasury account is not set up yet.");
+  const payer = await treasuryEvm();
+  const allowanceOk = await routerAllowance().then((x) => x >= a.amountMinor).catch(() => false);
+  if (!allowanceOk) await approveRouter(treasuryClient, saucer, { owner: env.TREASURY_ACCOUNT_ID, ownerKey: env.TREASURY_PRIVATE_KEY, tokenId: env.PAYOUT_TOKEN_ID, amount: a.amountMinor * 20n });
+  const qt = await quote(a.tokenOut, a.amountMinor);
+  if (qt.slippageBps > a.maxSlippageBps) {
+    throw new VeyraError("SLIPPAGE_EXCEEDED", `The quote moved to ${(qt.slippageBps / 100).toFixed(2)}% under the pool price between deciding and swapping, above the ${(a.maxSlippageBps / 100).toFixed(2)}% ceiling. Nothing was spent.`, { slippageBps: qt.slippageBps });
+  }
+  // Ceilings again, between the quote and the swap: another run may have paid in the meantime.
+  await a.recheck();
+  // The chain refuses the swap if less than the ceiling allows arrives, whatever happens after this quote.
+  const minOut = (qt.expectedOut * BigInt(10_000 - a.maxSlippageBps)) / 10_000n;
+  const swap = await swapExactIn(treasuryClient, saucer, { quote: qt, minOut, payerEvm: payer, payerKey: env.TREASURY_PRIVATE_KEY });
+  const sent = await htsTransfer({ client: treasuryClient, tokenId: a.tokenOut, from: env.TREASURY_ACCOUNT_ID, fromKey: env.TREASURY_PRIVATE_KEY, to: a.to, amountMinor: swap.amountOut, memo: a.memo })
+    .catch((e) => { throw new VeyraError("PAY_FAILED", `Swapped (${swap.swapTx}) but the transfer failed: ${e instanceof Error ? e.message : String(e)}. The swapped tokens are still in the treasury.`, { swapTx: swap.swapTx }); });
+  return { transferTx: sent.transactionId, swapTx: swap.swapTx, tokenOut: a.tokenOut, amountOut: swap.amountOut };
+}
+
+async function routerAllowance(): Promise<bigint> {
+  const res = await fetch(`${MIRROR[net]}/api/v1/accounts/${env.TREASURY_ACCOUNT_ID}/allowances/tokens?token.id=${env.PAYOUT_TOKEN_ID}`, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) return 0n;
+  const j = (await res.json()) as { allowances: { spender: string; amount: number }[] };
+  return BigInt(j.allowances.find((x) => x.spender === env.SAUCERSWAP_ROUTER)?.amount ?? 0);
 }
 
 // The Hedera account a creator's own ENS name points at, for display. Payouts resolve it again themselves.
@@ -76,8 +136,8 @@ export async function creatorAccount(name: string): Promise<string | null> {
   return profile.hederaEvm ? ((await accountForEvm(net, profile.hederaEvm)) ?? null) : null;
 }
 
-export async function associated(account: string) {
-  return isAssociated(net, account, env.PAYOUT_TOKEN_ID);
+export async function associated(account: string, tokenId?: string) {
+  return isAssociated(net, account, tokenId ?? env.PAYOUT_TOKEN_ID);
 }
 
 export async function payDirect(to: string, amountMinor: bigint, memo: string) {

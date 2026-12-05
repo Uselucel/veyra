@@ -52,6 +52,7 @@ export class FallbackReason extends Error {}
 export function fallbackReason(e: unknown): string {
   if (e instanceof FallbackReason) return e.message;
   if (isVeyraError(e) && e.code === "OVER_LIMIT") return "over the read ceiling";
+  if (isVeyraError(e) && /enough USDC/.test(e.message)) return "unpaid, the agent's wallet is short";
   return "unreachable";
 }
 

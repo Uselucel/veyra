@@ -739,6 +739,9 @@
         ["Rate and share", `${dollars(p.rate_minor)} CPM · ${pct(p.share_bps)}`],
         ["Account", p.recipient],
         ["Route", p.route],
+        ["Received", p.out_token_id ? `${usdc(p.out_amount_minor ?? "0")} of ${p.out_token_id}` : null],
+        ["Swap", p.swap_tx ? link(hashscan("transaction", p.swap_tx), p.swap_tx) : null],
+        ["Transfer", p.swap_tx && p.transfer_tx ? link(hashscan("transaction", p.transfer_tx), p.transfer_tx) : null],
         ["Input", p.run_id ? resultRef(p) + " · signed" : null],
         ["Topic", p.receipt_topic ? `${p.receipt_topic} · seq ${p.receipt_seq ?? ""}` : null],
       ]),
@@ -756,7 +759,7 @@
     if (x?.run?.steps?.length) kids.push(ol); else kids.push(el("p", "sub", "The steps for this run were not kept."));
     const decisions = (x?.decisions ?? []).map((d) => [d.kind.replace("_", " "), d.hcs_seq && x.topic ? link(hashscan("topic", x.topic, d.hcs_seq), d.summary) : d.summary]);
     const [b, c] = BADGE[p.status] ?? [p.status, "warn"];
-    kids.push(el("div", "tear"), rows([[p.status === "paid" ? "Paid" : "Amount", el("span", "money", usdc(p.amount_minor) + " USDC")], ["Route", p.route], ["Receipt", p.receipt_topic ? `topic ${p.receipt_topic}` : null], ...decisions]), actions(p));
+    kids.push(el("div", "tear"), rows([[p.status === "paid" ? "Paid" : "Amount", el("span", "money", usdc(p.amount_minor) + " USDC")], ["Route", p.route], ["Swap", p.swap_tx ? link(hashscan("transaction", p.swap_tx), p.swap_tx) : null], ["Receipt", p.receipt_topic ? `topic ${p.receipt_topic}` : null], ...decisions]), actions(p));
     openModal("Agent run", b, c, kids, true);
   }
 

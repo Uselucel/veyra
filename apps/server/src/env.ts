@@ -18,6 +18,10 @@ const Env = z.object({
   RECEIPTS_TOPIC_ID: opt,
   SETTLER_CONTRACT_ID: opt,
 
+  // SaucerSwap V2 on Hedera testnet (docs.saucerswap.finance, contract deployments).
+  SAUCERSWAP_ROUTER: z.string().regex(/^0\.0\.\d+$/).default("0.0.1414040"),
+  SAUCERSWAP_FACTORY: z.string().regex(/^0\.0\.\d+$/).default("0.0.1197038"),
+
   RESULT_ENDPOINT: z.string().url().default("https://lucel.co/api/veyra/v1/results"),
   // Lucel's reasoning endpoint: one route decision per run, paid over x402. Veyra holds no credential for it.
   ROUTE_ENDPOINT: z.string().url().default("https://lucel.co/api/veyra/v1/route"),

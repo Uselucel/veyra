@@ -8,6 +8,7 @@ import {
   formatMinor,
   idempotencyKey,
   isVeyraError,
+  isOperational,
   verifyResult,
   type ErrorCode,
   type Limits,
@@ -15,9 +16,16 @@ import {
 } from "@veyra/core";
 
 export type Route = "direct" | "saucerswap" | "uniswap";
-export type RouteOption = { route: Route; summary: string; quote?: { slippageBps: number; feeMinor?: bigint } };
+// A swap option carries its live quote: the token it buys, what the quote returns, and how far that is from the pool price.
+export type RouteOption = {
+  route: Route;
+  summary: string;
+  quote?: { slippageBps: number; feeMinor?: bigint; tokenOut?: string; amountOut?: bigint; expectedOut?: bigint };
+};
 
 export type Step = { key: string; label: string; detail: string; state: "on" | "done" | "fail"; at: string };
+
+export type PayResult = { transferTx: string; swapTx?: string | null; tokenOut?: string; amountOut?: bigint };
 
 export type PayoutRow = {
   idempotencyKey: string;
@@ -31,6 +39,8 @@ export type PayoutRow = {
   receiptTopic?: string | null;
   receiptSeq?: number | null;
   releaseAt?: Date | null;
+  outTokenId?: string | null;
+  outAmountMinor?: bigint | null;
 };
 
 export type Store = {
@@ -52,9 +62,9 @@ export type Deps = {
   fetchResult(runId: string): Promise<{ body: unknown; url: string; paidMinor: bigint; tx: string | null }>;
   verifierAddress(): Promise<`0x${string}`>;
   resolveCreator(result: VerifiedResult): Promise<{ account: string; options: RouteOption[]; notes: { key: string; value: string; suspicious: boolean }[] }>;
-  isAssociated(account: string): Promise<boolean>;
-  // Implementations must await recheck() before signing.
-  pay(args: { route: Route; to: string; amountMinor: bigint; memo: string; recheck: () => Promise<void> }): Promise<{ transferTx: string; swapTx?: string | null }>;
+  isAssociated(account: string, tokenId?: string): Promise<boolean>;
+  // Implementations must await recheck() before signing, and for a swap re-quote after it and refuse above the slippage ceiling.
+  pay(args: { route: Route; to: string; amountMinor: bigint; memo: string; tokenOut?: string; recheck: () => Promise<void> }): Promise<PayResult>;
   hcs(message: Record<string, unknown>): Promise<number | null>;
   decide(ctx: DecideContext): Promise<Decision>;
   emit(step: Step): void;
@@ -152,6 +162,22 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
     });
     step("route", "Chose the route", decidedLine(choice));
 
+    // A swap is checked against the slippage ceiling on its live quote before anything is reserved or spent.
+    const option = creator.options.find((o) => o.route === choice.route);
+    if (choice.route === "saucerswap") {
+      const qt = option?.quote;
+      if (!qt?.tokenOut) throw new VeyraError("QUOTE_REJECTED", "There is no live SaucerSwap quote for this payout. Nothing was spent.");
+      current = "quote";
+      if (qt.slippageBps > deps.limits.maxSlippageBps) {
+        throw new VeyraError(
+          "SLIPPAGE_EXCEEDED",
+          `SaucerSwap's quote is ${(qt.slippageBps / 100).toFixed(2)}% under the pool price, above the ${(deps.limits.maxSlippageBps / 100).toFixed(2)}% ceiling. Nothing was spent.`,
+          { slippageBps: qt.slippageBps, tokenOut: qt.tokenOut, amountOut: qt.amountOut?.toString() },
+        );
+      }
+      step("quote", "Quoted the swap", `${(qt.slippageBps / 100).toFixed(2)}% from the pool price, inside the ${(deps.limits.maxSlippageBps / 100).toFixed(2)}% ceiling`);
+    }
+
     current = "guard";
     const paidToday = await deps.store.paidSince(dayStart(deps.now()));
     const guardInput = { result, amountMinor: amount, recipient: creator.account, resolvedRecipient: creator.account, paidTodayMinor: paidToday, limits: deps.limits };
@@ -166,12 +192,13 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
     }
     step("guard", "Checked the limits", "Under the per payout and daily ceilings");
 
-    return await execute({ deps, runId, key, result, amount, account: creator.account, route: choice.route, decidedBy: decidedBy(choice), trail, step });
+    return await execute({ deps, runId, key, result, amount, account: creator.account, route: choice.route, tokenOut: option?.quote?.tokenOut, decidedBy: decidedBy(choice), trail, step });
   } catch (e) {
     const err = isVeyraError(e) ? e : new VeyraError("PAY_FAILED", e instanceof Error ? e.message : String(e));
     const prev = steps.get(current);
     step(current, prev?.label ?? "Stopped", err.message, "fail");
-    await trail("refused", err.message, { code: err.code }).catch(() => null);
+    // A refusal is the agent saying no; a failure is our plumbing. Both go in the trail, under different kinds.
+    await trail(isOperational(err.code) ? "failed" : "refused", err.message, { code: err.code }).catch(() => null);
     return { status: "refused", code: err.code, message: err.message };
   }
 }
@@ -184,14 +211,17 @@ export async function execute(a: {
   amount: bigint;
   account: string;
   route: Route;
+  tokenOut?: string;
   decidedBy: string;
   released?: boolean;
   trail: (kind: string, summary: string, detail?: Record<string, unknown>) => Promise<number | null>;
   step: (key: string, label: string, detail: string, state?: Step["state"]) => void;
 }): Promise<RunOutcome> {
   const { deps, key, result, amount, account } = a;
-  if (!(await deps.isAssociated(account))) {
-    throw new VeyraError("TOKEN_NOT_ASSOCIATED", `${account} is not set up to receive this token.`);
+  const receiveToken = a.route === "saucerswap" ? a.tokenOut : undefined;
+  if (a.route === "saucerswap" && !receiveToken) throw new VeyraError("QUOTE_REJECTED", "The swap has no output token. Nothing was spent.");
+  if (!(await deps.isAssociated(account, receiveToken))) {
+    throw new VeyraError("TOKEN_NOT_ASSOCIATED", `${account} is not set up to receive ${receiveToken ?? "this token"}.`);
   }
   if (!a.released) {
     const row: PayoutRow = { idempotencyKey: key, runId: a.runId, status: "paying", amountMinor: amount, recipient: account, route: a.route };
@@ -201,14 +231,15 @@ export async function execute(a: {
       throw new VeyraError("ALREADY_PAID", "Already paid.");
     }
   }
-  a.step("pay", "Paid", "Sending", "on");
-  let paid: { transferTx: string; swapTx?: string | null };
+  a.step("pay", "Paid", a.route === "saucerswap" ? "Re-quoting, swapping, then sending" : "Sending", "on");
+  let paid: PayResult;
   try {
     paid = await deps.pay({
       route: a.route,
       to: account,
       amountMinor: amount,
       memo: `veyra ${result.campaignId}`,
+      ...(receiveToken ? { tokenOut: receiveToken } : {}),
       recheck: async () => {
         const paidToday = await deps.store.paidSince(dayStart(deps.now()));
         checkPayment({ result, amountMinor: amount, recipient: account, resolvedRecipient: account, paidTodayMinor: paidToday, limits: deps.limits, releasedFromReview: a.released ?? false });
@@ -218,11 +249,16 @@ export async function execute(a: {
     await deps.store.update(key, { status: "failed" });
     throw e;
   }
-  a.step("pay", "Paid", `${formatMinor(amount)} USDC to ${account}`);
+  a.step("pay", "Paid", paid.swapTx && paid.tokenOut
+    ? `Swapped ${formatMinor(amount)} USDC on SaucerSwap for ${formatMinor(paid.amountOut ?? 0n)} of ${paid.tokenOut}, sent to ${account}`
+    : `${formatMinor(amount)} USDC to ${account}`);
 
   // The receipt is written before the run reports success (PRD 8).
   a.step("receipt", "Filed the receipt", "Writing to Hedera", "on");
-  const seq = await a.trail("paid", `Paid ${formatMinor(amount)} USDC to ${result.creator.ens}.`, {
+  const summary = paid.swapTx && paid.tokenOut
+    ? `Swapped ${formatMinor(amount)} USDC for ${formatMinor(paid.amountOut ?? 0n)} of ${paid.tokenOut} and paid it to ${result.creator.ens}.`
+    : `Paid ${formatMinor(amount)} USDC to ${result.creator.ens}.`;
+  const seq = await a.trail("paid", summary, {
     campaign: result.campaignId,
     creator: result.creator.ens,
     to: account,
@@ -230,9 +266,13 @@ export async function execute(a: {
     route: a.route,
     tx: paid.transferTx,
     swap: paid.swapTx ?? null,
+    ...(paid.tokenOut ? { tokenOut: paid.tokenOut, amountOut: (paid.amountOut ?? 0n).toString() } : {}),
     views: result.verifiedViews,
   });
-  await deps.store.update(key, { status: "paid", transferTx: paid.transferTx, swapTx: paid.swapTx ?? null, receiptSeq: seq });
+  await deps.store.update(key, {
+    status: "paid", transferTx: paid.transferTx, swapTx: paid.swapTx ?? null, receiptSeq: seq,
+    ...(paid.tokenOut ? { outTokenId: paid.tokenOut, outAmountMinor: paid.amountOut ?? null } : {}),
+  });
   a.step("receipt", "Filed the receipt", seq ? `Decision and payment on Hedera, message ${seq}` : "Stored; HCS topic not set up yet");
   const payout = await deps.store.findPayout(key);
   return { status: "paid", payout: payout!, decidedBy: a.decidedBy };

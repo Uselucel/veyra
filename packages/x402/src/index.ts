@@ -76,7 +76,7 @@ export function createPaidFetch(cfg: X402Config) {
         });
       }
       if (offered !== undefined) throw new VeyraError("INVALID_INPUT", `Paying for ${req.what} failed: ${msg}`);
-      throw new VeyraError("INVALID_INPUT", `Could not reach the endpoint for ${req.what}: ${msg}`);
+      throw new VeyraError("UPSTREAM_FAILED", `Could not reach the endpoint for ${req.what}: ${msg}`);
     }
     if (res.status === 402) {
       // A refused payment comes back as 402 with the facilitator's reason in PAYMENT-RESPONSE.
@@ -91,11 +91,11 @@ export function createPaidFetch(cfg: X402Config) {
         }
       }
       if (reason?.startsWith("insufficient_balance")) {
-        throw new VeyraError("OVER_LIMIT", `The agent's wallet does not hold enough USDC to pay for ${req.what}. Nothing was paid.`, { offered, reason });
+        throw new VeyraError("UPSTREAM_FAILED", `The agent's wallet does not hold enough USDC to pay for ${req.what}. Nothing was paid.`, { offered, reason });
       }
       throw new VeyraError("OVER_LIMIT", reason ? `The endpoint refused the payment for ${req.what}: ${reason}. Nothing was paid.` : `The endpoint for ${req.what} still asks for payment. Nothing more was paid.`, { offered, ...(reason ? { reason } : {}) });
     }
-    if (!res.ok) throw new VeyraError("INVALID_INPUT", `The endpoint for ${req.what} answered ${res.status}.`);
+    if (!res.ok) throw new VeyraError("UPSTREAM_FAILED", `The endpoint for ${req.what} answered ${res.status}. Nothing was paid.`);
     const header = res.headers.get("payment-response") ?? res.headers.get("x-payment-response");
     let payment: PaidRead["payment"] = null;
     if (header) {
