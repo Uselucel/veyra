@@ -1,0 +1,13 @@
+{
+  "name": "@veyra/agent-kit",
+  "version": "0.1.0",
+  "description": "veyra-settle: a Hedera Agent Kit plugin that settles a creator payout through Veyra.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
