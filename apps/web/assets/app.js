@@ -411,7 +411,7 @@
     const busy = live && !live.done;
     const bar = el("div", "agent" + (busy ? " busy" : ""));
     const orb = el("span", "orb");
-    orb.append(icon("i-rule"));
+    orb.append(icon("l-bot"));
     const txt = el("span");
     const t = el("span", "t");
     if (busy) t.textContent = live.line || "Reading the signed result from Lucel.";
