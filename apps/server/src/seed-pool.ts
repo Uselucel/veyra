@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { q } from "./db";
-import { poolGig, poolFixture, poolShareMinor, pendingGig, PENDING_POOL, type PoolGig } from "./demo-pool";
+import { poolGig, poolFixture, poolShareMinor, pendingGig, PENDING_POOL, unichainGig, type PoolGig } from "./demo-pool";
 
 const target = Number(process.argv[2] ?? 12);
 const dir = process.env.FIXTURES_DIR;
@@ -33,6 +33,21 @@ const insert = (g: PoolGig) =>
 
 // The Pending tab's gigs: always there, never settleable, so they don't count toward the target.
 for (let n = 1; n <= PENDING_POOL; n++) await insert(pendingGig(n));
+
+// One unpaid gig for the Unichain creator, so the Uniswap route is always reachable from the app.
+const unpaidOn = async (creator: string) =>
+  (await q("select 1 from gigs g where g.creator_ens = $1 and g.state = 'open' and g.stage = 'ready' and not exists (select 1 from payouts p where p.campaign_id = g.campaign_id and p.status in ('paid','paying','queued'))", [creator])).length;
+if (!(await unpaidOn("kemi.eth"))) {
+  for (let n = 1; n <= 99; n++) {
+    const g = unichainGig(n);
+    if ((await q("select 1 from gigs where id = $1 or campaign_id = $2", [g.id, g.campaignId])).length) continue;
+    const file = join(dir, `${g.campaignId}.json`);
+    if (!existsSync(file)) writeFileSync(file, JSON.stringify(poolFixture(g), null, 2) + "\n");
+    await insert(g);
+    console.log(`added ${g.id} kemi.eth (Unichain) ${(Number(poolShareMinor(g)) / 1e6).toFixed(2)} USDC`);
+    break;
+  }
+}
 
 let have = await unpaid();
 const added: string[] = [];

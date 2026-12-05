@@ -35,3 +35,14 @@ describe("demo pool", () => {
     expect(() => pendingGig(PENDING_POOL + 1)).toThrow();
   });
 });
+
+describe("Unichain gig", () => {
+  it("is fixed by its number, belongs to kemi.eth, and never shares an id with the others", async () => {
+    const { unichainGig, poolGig, pendingGig } = await import("../src/demo-pool");
+    expect(unichainGig(1)).toEqual(unichainGig(1));
+    expect(unichainGig(1)).toMatchObject({ id: "gig_pool_u01", creator: "kemi.eth", state: "open", stage: "ready" });
+    const ids = [unichainGig(1), unichainGig(2), poolGig(1), pendingGig(1)].map((g) => g.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(() => unichainGig(0)).toThrow();
+  });
+});

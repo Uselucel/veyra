@@ -128,3 +128,26 @@ export function pendingGig(n: number): PoolGig {
     sort: 90 + n,
   };
 }
+
+// kemi.eth asks to be paid in ETH on Unichain (ENSIP-31), so its gigs go through Uniswap v4 there. The seeder
+// keeps one of these unpaid; each settled one is replaced by the next number, never reused.
+export function unichainGig(n: number): PoolGig {
+  if (!Number.isInteger(n) || n < 1 || n > 99) throw new Error("Unichain pool numbers run from 1 to 99");
+  const id = String(n).padStart(2, "0");
+  return {
+    id: `gig_pool_u${id}`,
+    campaignId: `cmp_pool_u${id}`,
+    creator: "kemi.eth",
+    brand: "Eko Kicks",
+    title: "Street run drop",
+    platform: "tiktok",
+    state: "open",
+    stage: "ready",
+    // About 0.5 USDC to the creator: small, so the swap stays inside the slippage ceiling on the test pool.
+    views: 1000 + Math.floor(mix(n, 3) * 400),
+    rateMinor: 750_000,
+    shareBps: 7000,
+    closes: "closed today",
+    sort: 80 + n,
+  };
+}
