@@ -307,3 +307,44 @@ main>section{display:flex;flex-direction:column;gap:16px}
 @media(max-width:900px){.tiles{grid-template-columns:1fr}}
 .prose{max-width:68ch;font-size:14px;line-height:1.6;color:var(--fg-muted)}
 [data-screen="paper"] .card+.card,[data-screen="paper"] .g2{margin-top:16px}
+/* Agent: what it just did, the trail, spend (design VeyraApp, agent screen) */
+.rrow{display:flex;align-items:center;gap:13px;padding:13px 0;border-bottom:1px solid var(--line)}
+.rrow:last-child{border-bottom:0}
+.rrow .dot{width:9px;height:9px;border-radius:50%;background:var(--mint);flex:none}
+.rrow .dot.bad{background:var(--fg-subtle)}
+.rrow .t{flex:1;min-width:0}
+.rrow b{display:block;font-size:14.5px}
+.rrow .d{display:block;font-size:12.5px;color:var(--fg-subtle);margin-top:2px}
+.rrow .d i{font-style:normal;font-family:"IBM Plex Mono",monospace}
+.rrow .d i.m{color:var(--mint)}
+.rrow .amt{font-family:"IBM Plex Mono",monospace;font-size:13.5px;color:var(--mint);white-space:nowrap}
+.rrow .amt.bad{color:var(--fg-subtle)}
+.rrow .when{font-size:12px;color:var(--fg-subtle);width:78px;text-align:right;white-space:nowrap}
+button.rrow{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;text-align:left;cursor:pointer;font:inherit}
+button.rrow:last-child{border-bottom:0}
+.trow{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:inherit;text-decoration:none}
+.trow:last-of-type{border-bottom:0}
+.trow .n{color:var(--fg-subtle);width:22px;flex:none}
+.trow .k{color:var(--link);width:74px;flex:none}
+.trow .v{color:var(--fg-muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spend{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.spend>div{border:1px solid var(--line);border-radius:14px;padding:13px 15px}
+.spend span{display:block;font-size:12.5px;color:var(--fg-subtle)}
+.spend b{display:block;font-family:"IBM Plex Mono",monospace;font-size:15px;margin-top:6px}
+/* Rules: try to break it */
+.tryrow{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)}
+.tryrow:last-of-type{border-bottom:0}
+.tryrow .t{min-width:0;flex:1}
+.tryrow b{display:block;font-size:14.5px}
+.tryrow span.d{display:block;font-size:12.5px;color:var(--fg-subtle);margin-top:2px}
+.tryrow .go{flex:none}
+.tryout{margin:2px 0 14px;border:1px solid var(--line);border-left:3px solid var(--live);border-radius:12px;background:color-mix(in srgb,var(--live) 6%,transparent);padding:12px 14px}
+.tryout[hidden]{display:none}
+.tryout.ok{border-left-color:var(--mint);background:color-mix(in srgb,var(--mint) 6%,transparent)}
+.tryout.wait{border-left-color:var(--amber);background:color-mix(in srgb,var(--amber) 6%,transparent)}
+.tryout code{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--live)}
+.tryout.ok code{color:var(--mint)}
+.tryout.wait code{color:var(--amber)}
+.tryout p{font-size:13.5px;color:var(--fg-muted);margin-top:5px}
+.tryout a{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--link);text-decoration:none;margin-top:8px}
+@media(max-width:900px){.spend{grid-template-columns:1fr}.rrow .when{display:none}}

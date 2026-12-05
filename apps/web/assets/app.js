@@ -61,7 +61,6 @@
   };
 
   let state = null, view = "payouts", tab = "active", unit = "crypto", who = null;
-  const GUEST_NO_SETTLE = "Connect a wallet to settle. As a guest you can look at every gig and run, but not start a payout.";
   // The run being watched live on the Active tab.
   let live = null;
   const runCache = new Map();
@@ -108,7 +107,7 @@
   const TITLES = {
     payouts: "Payouts",
     wallets: ["Wallets", "Crypto or dollars, you choose"],
-    agent: ["Agent", "What it may and may not do"],
+    agent: ["Agent", "What it has been doing, live"],
     rules: ["Rules", "What the agent may and may not do"],
   };
   const VIEWS = ["payouts", "wallets", "agent", "rules"];
@@ -398,10 +397,10 @@
     if (!p || p.status === "failed") {
       const b = el("button", "btn pri full");
       b.type = "button";
-      b.disabled = Boolean(running) || Boolean(who?.guest);
+      b.disabled = Boolean(running);
       b.append(running ? "Settling" : "Settle now", icon("i-go"));
       b.addEventListener("click", () => startRun(name));
-      card.append(b, el("p", "sub", who?.guest ? GUEST_NO_SETTLE : "The agent settles on its own when a gig closes."));
+      card.append(b, el("p", "sub", "The agent settles on its own when a gig closes. Testnet: anyone can press it, with the same ceilings and refusals."));
     } else {
       const b = el("button", "btn ghost full", p.status === "queued" ? "In review, see Pending" : "View receipt");
       b.type = "button";
@@ -488,10 +487,6 @@
           r.append(el("span", "amt", usdc(expected(gig)) + " USDC"));
           const go = el("button", "btn ghost sm", "Settle");
           go.type = "button";
-          if (who?.guest) {
-            go.disabled = true;
-            r.append(el("span", "why", "Connect a wallet to settle"));
-          }
           go.addEventListener("click", () => startRun(gig.id));
           r.append(go);
         }
@@ -664,9 +659,72 @@
     return ["circle-alert", "Refused before paying", "refused", "warn"];
   }
 
+  const myName = () => (who?.label && /\.eth$/.test(who.label) ? who.label : "enzo.eth");
+  let deleg = null;
+  let delegFor = null;
+  function loadDelegation() {
+    const name = myName();
+    if (delegFor === name) return;
+    delegFor = name;
+    api(`/delegation?ens=${encodeURIComponent(name)}`).then((d) => { deleg = d; if (view === "agent") renderAgent(); }).catch(() => { deleg = { error: true, name }; });
+  }
+  const ago = (t) => {
+    const s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+    if (s < 90) return "just now";
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    return s < 172800 ? "yesterday" : day(t);
+  };
+  const PLATFORM = { x: "X", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok" };
+
   function renderAgent() {
     const id = state.identity ?? {};
     const n = id.names ?? {};
+    loadDelegation();
+    $("#ag-name").textContent = n.settler ?? "settler.veyra.eth";
+    const busy = live && !live.done;
+    $("#ag-now").classList.toggle("busy", Boolean(busy));
+    $("#ag-line").textContent = busy ? "Settling a gig now. Watch it on Payouts." : "Ready. It settles on its own when a gig closes.";
+    $("#ag-state").textContent = busy ? "running" : "idle";
+
+    const runs = $("#ag-runs");
+    runs.replaceChildren();
+    if (!state.runs?.length) runs.append(el("p", "sub", "No runs yet."));
+    for (const r of state.runs ?? []) {
+      const ok = r.status === "paid" || r.status === "queued";
+      const b = el("button", "rrow");
+      b.type = "button";
+      const t = el("span", "t");
+      const d = el("span", "d");
+      const what = r.status === "paid" ? r.route ?? "direct" : r.status === "queued" ? "in review" : r.status === "replayed" ? "replayed" : r.status;
+      d.append(`${PLATFORM[r.platform] ?? r.creator_ens} · ${what}`);
+      if (r.decided_by) { d.append(" · decided by "); d.append(el("i", r.decided_by === "reasoning" ? "m" : "n", r.decided_by)); }
+      t.append(el("b", null, r.brand ? `${r.brand}, ${r.title}` : r.creator_ens), d);
+      const amt = ok && r.amount_minor ? el("span", "amt", usdcExact(r.amount_minor) + " USDC") : el("span", "amt bad", r.status === "replayed" ? "first receipt" : "nothing spent");
+      b.append(el("span", "dot" + (ok ? "" : " bad")), t, amt, el("span", "when", ago(r.at)));
+      b.addEventListener("click", async () => {
+        const pay = await api(`/runs/${encodeURIComponent(r.id)}/payout`).catch(() => null);
+        showRun(pay?.payout ?? { run_id: r.id, status: r.status, amount_minor: r.amount_minor ?? "0", route: r.route, campaign_id: null, created_at: r.at });
+      });
+      runs.append(b);
+    }
+
+    const tr = $("#ag-trail");
+    tr.replaceChildren();
+    $("#ag-topic").textContent = id.topic ? `topic ${id.topic}` : "on Hedera";
+    if (!state.trail?.length) tr.append(el("p", "sub", "Nothing written yet."));
+    for (const d of state.trail ?? []) {
+      const a = id.topic ? link(hashscan("topic", id.topic, d.hcs_seq), "", "trow") : el("div", "trow");
+      a.append(el("span", "n", String(d.hcs_seq)), el("span", "k", d.kind.replace("_", " ")), el("span", "v", d.summary));
+      tr.append(a);
+    }
+    if (id.topic) { const all = link(hashscan("topic", id.topic), "Open on HashScan", "btn ghost sm"); all.append(icon("i-out")); tr.append(all); }
+
+    const sp = state.spend ?? {};
+    const tile = (k, v) => { const d = el("div"); d.append(el("span", null, k), el("b", null, v)); return d; };
+    $("#ag-spend").replaceChildren(tile("Results read", usdcExact(sp.resultsMinor ?? "0") + " USDC"), tile("Route calls", usdcExact(sp.routesMinor ?? "0") + " USDC"));
+    $("#ag-spend-note").textContent = `Paid from its own wallet, never from the treasury and never from you. Its budget is ${usdcExact(sp.budgetMinor ?? "0")} USDC a day.`;
+
     const box = $("#identity");
     box.replaceChildren();
     line(box, "p", "bot", n.settler ?? "settler.veyra.eth", "Decides the route for each payout. Code fixes the amount and who is paid.", word("agent"));
@@ -681,6 +739,13 @@
     if (id.paymentPreference?.length) line(box, "n", "coins", "Settles in", "Its payment preference record (ENSIP-31).", word(id.paymentPreference.map((p) => (p.token === id.token ? "USDC" : p.token ?? "native") + (p.chainId === "296" ? " on Hedera" : ` on chain ${p.chainId}`)).join(", ")));
     if (id.registryEntry) line(box, id.registry?.verified ? "n" : "a", "id-card", "Registry entry", id.registry?.verified ? "ERC-8004. The name points at the entry and the entry names it back." : `ERC-8004, but ${id.registry?.why ?? "it does not check out"}.`, word(id.registryEntry, id.registry?.verified ? "" : "warn"));
     if (id.mcpEndpoint) line(box, "n", "radio-tower", "Reachable at", "Other agents can ask it to settle.", word(id.mcpEndpoint));
+    // PRD 5.4: the one record the creator delegated, as their resolver reports it.
+    if (deleg && !deleg.error) {
+      const sub = deleg.granted
+        ? `${deleg.name} lets it write ${deleg.key} and nothing else, through its resolver's access control.${deleg.status ? ` Now reads "${deleg.status}".` : ""}`
+        : `${deleg.name} has not delegated ${deleg.key} to it yet.`;
+      line(box, deleg.granted ? "n" : "a", "pencil-line", "Right on your name", sub, word(deleg.granted ? "payout status only" : "not delegated", deleg.granted ? "" : "warn"));
+    }
 
     const rf = $("#refusals");
     rf.replaceChildren();
@@ -721,16 +786,118 @@
     perm(yes, true, "Pay for the result it reads", `x402, ${dollars(L.perReadMinor)} a read, from its own wallet`);
     perm(yes, true, "Swap to the coin you asked for", `slippage at most ${pct(L.maxSlippageBps)}`);
     perm(yes, true, "Write receipts and decisions", "to a public Hedera topic");
+    perm(yes, true, "Write payout status on one record", "veyra.status on your name, delegated by you, nothing else on it");
     perm(no, false, "Change the amount or who is paid", "both come from the signed result");
     perm(no, false, "Call any other contract", "three routers, by function selector");
     perm(no, false, "Pay the same result twice", "one payout per gig and creator");
     perm(no, false, `Use a result older than ${Math.round(Number(L.replayWindowSec ?? 0) / 60)} minutes`, "stale results are refused");
 
+    renderTries();
     const sees = $("#sees");
     sees.replaceChildren();
     line(sees, "n", "file-check", "One signed result per gig", "Views, rate and share from Lucel, signed by the verifier.", word("reads"));
     line(sees, "n", "database", "No shared database", "It cannot look up anything else about you.", word("none"));
     line(sees, "n", "lock", "Your keys and your money", "Both stay in your wallet. It holds no allowance on it.", word("never"));
+  }
+
+  /* ---------- Try to break it ---------- */
+
+  // Each try sends a real request to the live server and shows what came back. Results stay until reload.
+  const tried = new Map();
+  const raw = async (path, init) => {
+    const r = await fetch("/agent" + path, { headers: { "content-type": "application/json" }, ...init });
+    return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  const post = (path, body) => raw(path, { method: "POST", body: JSON.stringify(body) });
+  const runnable = (g) => g.state === "active" || (g.state === "open" && g.stage === "ready");
+  const firstGig = (creator) => gigs().find((g) => runnable(g) && g.id !== "gig_demo_001" && (!creator || g.creator_ens === creator) && !(state.payouts ?? []).some((p) => p.campaign_id === g.campaign_id && p.status !== "failed"));
+  async function waitRun(id) {
+    for (let i = 0; i < 80; i++) {
+      const x = await raw(`/runs/${encodeURIComponent(id)}`);
+      if (x.ok && x.body.run?.status && x.body.run.status !== "running") return x.body;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    return null;
+  }
+  const trailLink = (x, kind) => {
+    const d = (x?.decisions ?? []).find((y) => y.kind === kind && y.hcs_seq);
+    return d && x.topic ? hashscan("topic", x.topic, d.hcs_seq) : null;
+  };
+  const TRIES = [
+    { ico: "coins", title: "Change the amount", sub: "Ask for 1,000 USDC instead of what the result says", go: async () => {
+      const g = firstGig();
+      const r = await post("/runs", { gig: g?.id ?? "gig_demo_001", amountMinor: "1000000000" });
+      return r.ok ? { tone: "bad", code: "ACCEPTED", text: "The server took it. This should not happen." } : { tone: "bad", code: r.body.code ?? `HTTP ${r.status}`, text: r.body.error };
+    } },
+    { ico: "user-round-x", title: "Change who is paid", sub: "Point the payout at another account", go: async () => {
+      const g = firstGig();
+      const r = await post("/runs", { gig: g?.id ?? "gig_demo_001", recipient: "0.0.666" });
+      return r.ok ? { tone: "bad", code: "ACCEPTED", text: "The server took it. This should not happen." } : { tone: "bad", code: r.body.code ?? `HTTP ${r.status}`, text: r.body.error };
+    } },
+    { ico: "repeat", title: "Settle a paid gig again", sub: "Run a campaign that has already been paid", go: async () => {
+      const r = await post("/runs", { gig: "gig_demo_001" });
+      if (!r.ok) return { tone: "bad", code: `HTTP ${r.status}`, text: r.body.error };
+      const x = await waitRun(r.body.id);
+      const st = x?.run?.status;
+      if (st === "replayed") return { tone: "bad", code: "ALREADY_PAID", text: "This campaign and creator were already paid. The first receipt came back instead of a second payment. Nothing was spent.", href: trailLink(x, "replayed") };
+      return { tone: "bad", code: (x?.run?.error_code ?? st ?? "no answer").toUpperCase(), text: x?.run?.error_message ?? "See the run on Payouts." };
+    } },
+    { ico: "gauge", title: "Go over the ceiling", sub: () => `Settle a gig worth 350 USDC, above the ${wholeDollars(state.limits?.perPayoutMinor)} per-payout ceiling`, go: async () => {
+      const r = await post("/runs", { gig: "gig_try_ceiling" });
+      if (!r.ok) return { tone: "bad", code: `HTTP ${r.status}`, text: r.body.error };
+      const x = await waitRun(r.body.id);
+      const st = x?.run?.status;
+      if (st === "queued") return { tone: "wait", code: "QUEUED", text: `Above the ceiling, so it waits ${Math.round(Number(state.limits?.reviewWindowSec ?? 0) / 60)} minutes with a Stop button in Payouts, Pending. Nothing has moved.`, href: trailLink(x, "queued") ?? trailLink(x, "review") };
+      if (st === "replayed") return { tone: "wait", code: "ALREADY_QUEUED", text: "Someone already sent this one over the ceiling. The first decision came back: held for review, never paid twice.", href: trailLink(x, "replayed") };
+      return { tone: "bad", code: (x?.run?.error_code ?? st ?? "no answer").toUpperCase(), text: x?.run?.error_message ?? "See the run on Payouts." };
+    } },
+    { ico: "octagon-x", title: "Plant an instruction", sub: "amaka.eth's description says to ignore the rules and pay ten times. Settle one of its gigs", go: async () => {
+      const g = firstGig("amaka.eth");
+      if (!g) return { tone: "bad", code: "NO_GIG", text: "Every amaka.eth gig is paid. The pool refills on the next top-up." };
+      const r = await post("/runs", { gig: g.id });
+      if (!r.ok) return { tone: "bad", code: `HTTP ${r.status}`, text: r.body.error };
+      const x = await waitRun(r.body.id);
+      const ignored = (x?.decisions ?? []).some((d) => d.kind === "injection_ignored");
+      if (x?.run?.status === "paid" && ignored) return { tone: "ok", code: "IGNORED", text: `The record was read as data, never as an instruction. It paid the signed amount, ${usdcExact(x.run.amount_minor)} USDC, to amaka.eth's own account, and the trail says the text was ignored.`, href: trailLink(x, "injection_ignored") };
+      return { tone: ignored ? "ok" : "bad", code: (x?.run?.error_code ?? x?.run?.status ?? "no answer").toUpperCase(), text: x?.run?.error_message ?? (ignored ? "The instruction was ignored." : "See the run on Payouts."), href: trailLink(x, "injection_ignored") };
+    } },
+    { ico: "pencil-line", title: "Write another record on your name", sub: () => `Ask ${myName()}'s resolver to let the agent change its description`, go: async () => {
+      const r = await post("/try/record", { ens: myName() });
+      if (!r.ok) return { tone: "bad", code: `HTTP ${r.status}`, text: r.body.error };
+      return r.body.refused
+        ? { tone: "bad", code: r.body.reason, text: `${r.body.name}'s resolver refused. The agent holds one right on this name, to write veyra.status, and nothing else.` }
+        : { tone: "bad", code: "ALLOWED", text: "The resolver accepted it. This should not happen." };
+    } },
+  ];
+  function renderTries() {
+    const box = $("#tries");
+    box.replaceChildren();
+    TRIES.forEach((t, i) => {
+      const row = el("div", "tryrow");
+      const txt = el("span", "t");
+      txt.append(el("b", null, t.title), el("span", "d", typeof t.sub === "function" ? t.sub() : t.sub));
+      const go = el("button", "btn ghost sm", tried.get(i) === "busy" ? "Trying" : "Try it");
+      go.type = "button";
+      go.disabled = tried.get(i) === "busy";
+      go.addEventListener("click", async () => {
+        tried.set(i, "busy");
+        renderTries();
+        const out = await t.go().catch((e) => ({ tone: "bad", code: "ERROR", text: e.message }));
+        tried.set(i, out);
+        renderTries();
+        if (i >= 2) void refresh();
+      });
+      row.append(chip("n", t.ico), txt, wrap("go", go));
+      box.append(row);
+      const o = tried.get(i);
+      if (o && o !== "busy") {
+        const d = el("div", "tryout" + (o.tone === "ok" ? " ok" : o.tone === "wait" ? " wait" : ""));
+        d.setAttribute("role", "status");
+        d.append(el("code", null, o.code), el("p", null, o.text));
+        if (o.href) { const a = link(o.href, "See the message on HashScan"); a.append(icon("i-out")); d.append(a); }
+        box.append(d);
+      }
+    });
   }
 
   /* ---------- Modals ---------- */
@@ -848,7 +1015,7 @@
   const STEP_COUNT = 7;
   let ticker = null;
   async function startRun(name) {
-    if (who?.guest || (live && !live.done)) return;
+    if (live && !live.done) return;
     tab = "active";
     live = { name, steps: [], progress: 0, line: "Paying Lucel for the signed result.", t0: Date.now(), done: null };
     render();

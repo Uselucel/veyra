@@ -11,7 +11,7 @@
 <script src="/assets/app.js" defer></script>
 </head>
 <body>
-<!-- lucide-sprite scale user-x megaphone circle-check book-open banknote hourglass file-check send landmark wallet external-link copy bot shield-alert shield-check check x ban eye key-round id-card badge-check radio-tower gauge calendar-clock timer coins database lock repeat octagon-x circle-alert search-x -->
+<!-- lucide-sprite scale user-x megaphone circle-check book-open banknote hourglass file-check send landmark wallet external-link copy bot shield-alert shield-check check x ban eye key-round id-card badge-check radio-tower gauge calendar-clock timer coins database lock repeat octagon-x circle-alert search-x activity scroll-text piggy-bank bug pencil-line user-round-x -->
 <svg width="0" height="0" class="sr" aria-hidden="true">
   <symbol id="i-pay" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m3 11 18-8-8 18-2-8Z"/></symbol>
   <symbol id="i-wal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="3"/><path d="M2.5 10h19"/></g></symbol>
@@ -130,14 +130,30 @@
     </section>
 
     <section data-screen="agent" hidden>
+      <div class="agent" id="ag-now"><span class="orb"><svg aria-hidden="true"><use href="#l-bot"/></svg></span><span><b id="ag-name">settler.veyra.eth</b><br><span class="t" id="ag-line">Ready. It settles on its own when a gig closes.</span></span><span class="r" id="ag-state">idle</span></div>
       <div class="card">
-        <div class="ch"><span class="icc p"><svg aria-hidden="true"><use href="#l-bot"/></svg></span><h2>Who the agent is</h2><span class="r">read live from ENS on Sepolia</span></div>
-        <div id="identity"></div>
-        <p class="sub">The agent and the treasury are different accounts. The agent pays for reads. Only the treasury pays creators.</p>
+        <div class="ch"><span class="icc p"><svg aria-hidden="true"><use href="#l-activity"/></svg></span><h2>What it just did</h2><span class="r">last five runs</span></div>
+        <div id="ag-runs"></div>
+      </div>
+      <div class="g2">
+        <div class="card">
+          <div class="ch"><span class="icc n"><svg aria-hidden="true"><use href="#l-scroll-text"/></svg></span><h2>Decision trail</h2><span class="r" id="ag-topic">on Hedera</span></div>
+          <div id="ag-trail"></div>
+        </div>
+        <div class="card">
+          <div class="ch"><span class="icc m"><svg aria-hidden="true"><use href="#l-piggy-bank"/></svg></span><h2>What it spends on itself</h2><span class="r">today</span></div>
+          <div class="spend" id="ag-spend"></div>
+          <p class="sub" id="ag-spend-note">Paid from its own wallet, never from the treasury and never from you.</p>
+        </div>
       </div>
       <div class="card">
         <div class="ch"><span class="icc a"><svg aria-hidden="true"><use href="#l-shield-alert"/></svg></span><h2>What it turned down</h2><span class="r">latest first</span></div>
         <div id="refusals"></div>
+      </div>
+      <div class="card">
+        <div class="ch"><span class="icc p"><svg aria-hidden="true"><use href="#l-bot"/></svg></span><h2>Who the agent is</h2><span class="r">read live from ENS on Sepolia</span></div>
+        <div id="identity"></div>
+        <p class="sub">The agent and the treasury are different accounts. The agent pays for reads. Only the treasury pays creators.</p>
       </div>
     </section>
 
@@ -150,6 +166,11 @@
       <div class="g2 even">
         <div class="card"><div class="ch"><span class="icc m"><svg aria-hidden="true"><use href="#l-check"/></svg></span><h2>What it may do</h2><span class="r">enforced on chain</span></div><div id="perms-yes"></div></div>
         <div class="card"><div class="ch"><span class="icc n"><svg aria-hidden="true"><use href="#l-ban"/></svg></span><h2>What it may not do</h2><span class="r">reverts at the contract</span></div><div id="perms-no"></div></div>
+      </div>
+      <div class="card">
+        <div class="ch"><span class="icc a"><svg aria-hidden="true"><use href="#l-bug"/></svg></span><h2>Try to break it</h2><span class="r">hits the live server</span></div>
+        <p class="sub">Nothing here is simulated. Each one sends a real request and shows what came back.</p>
+        <div id="tries"></div>
       </div>
       <div class="card">
         <div class="ch"><span class="icc n"><svg aria-hidden="true"><use href="#l-eye"/></svg></span><h2>What it can see</h2></div>
