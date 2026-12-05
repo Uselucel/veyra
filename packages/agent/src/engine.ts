@@ -56,8 +56,17 @@ export type Deps = {
   // Implementations must await recheck() before signing.
   pay(args: { route: Route; to: string; amountMinor: bigint; memo: string; recheck: () => Promise<void> }): Promise<{ transferTx: string; swapTx?: string | null }>;
   hcs(message: Record<string, unknown>): Promise<number | null>;
-  decide(ctx: DecideContext): Promise<{ route: Route; reason: string; by: string }>;
+  decide(ctx: DecideContext): Promise<Decision>;
   emit(step: Step): void;
+};
+
+// Who chose the route: Lucel's reasoning (paid per call) or the rules, and if the rules, why.
+export type Decision = {
+  route: Route;
+  reason: string;
+  by: "reasoning" | "rules" | (string & {});
+  fallback?: string;
+  paid?: { amountMinor: bigint; tx: string; url: string };
 };
 
 export type DecideContext = {
@@ -134,8 +143,14 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
     if (!creator.options.some((o) => o.route === choice.route)) {
       throw new VeyraError("INVALID_INPUT", `Route ${choice.route} was not one of the options.`);
     }
-    await trail("route", choice.reason, { route: choice.route, by: choice.by });
-    step("route", "Chose the route", choice.reason);
+    if (choice.paid) await deps.store.read(runId, choice.paid.url, choice.paid.amountMinor, choice.paid.tx);
+    await trail("route", choice.reason, {
+      route: choice.route,
+      by: choice.by,
+      ...(choice.fallback ? { fallback: choice.fallback } : {}),
+      ...(choice.paid ? { paid: choice.paid.amountMinor.toString(), paidTx: choice.paid.tx } : {}),
+    });
+    step("route", "Chose the route", decidedLine(choice));
 
     current = "guard";
     const paidToday = await deps.store.paidSince(dayStart(deps.now()));
@@ -147,11 +162,11 @@ export async function settle(runId: string, deps: Deps): Promise<RunOutcome> {
       if (!(await deps.store.reserve({ ...row, result, tokenId: deps.tokenId }))) throw new VeyraError("ALREADY_PAID", "Already queued or paid.");
       await trail("queued", `Above the ${formatMinor(deps.limits.perPayoutMinor)} USDC ceiling. Waiting ${deps.limits.reviewWindowSec / 60} minutes for a Stop.`, { key, releaseAt: releaseAt.toISOString() });
       step("guard", "Checked the limits", `Above the per payout ceiling. Waits ${deps.limits.reviewWindowSec / 60} minutes; the creator can stop it`);
-      return { status: "queued", payout: row, decidedBy: choice.by };
+      return { status: "queued", payout: row, decidedBy: decidedBy(choice) };
     }
     step("guard", "Checked the limits", "Under the per payout and daily ceilings");
 
-    return await execute({ deps, runId, key, result, amount, account: creator.account, route: choice.route, decidedBy: choice.by, trail, step });
+    return await execute({ deps, runId, key, result, amount, account: creator.account, route: choice.route, decidedBy: decidedBy(choice), trail, step });
   } catch (e) {
     const err = isVeyraError(e) ? e : new VeyraError("PAY_FAILED", e instanceof Error ? e.message : String(e));
     const prev = steps.get(current);
@@ -221,6 +236,16 @@ export async function execute(a: {
   a.step("receipt", "Filed the receipt", seq ? `Decision and payment on Hedera, message ${seq}` : "Stored; HCS topic not set up yet");
   const payout = await deps.store.findPayout(key);
   return { status: "paid", payout: payout!, decidedBy: a.decidedBy };
+}
+
+function decidedBy(c: Decision): string {
+  return c.fallback ? `rules (reasoning ${c.fallback})` : c.by;
+}
+
+function decidedLine(c: Decision): string {
+  if (c.by === "reasoning") return `${c.reason} Decided by Lucel's reasoning${c.paid ? `, paid ${formatMinor(c.paid.amountMinor)} USDC over x402` : ""}.`;
+  if (c.fallback) return `${c.reason} Decided by the rules: the reasoning endpoint ${c.fallback}.`;
+  return c.reason;
 }
 
 function dayStart(now: Date): Date {
