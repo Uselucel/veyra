@@ -253,4 +253,38 @@ export async function identity() {
   return out;
 }
 
+const tokens = new Map<string, { symbol: string; decimals: number }>();
+async function tokenInfo(id: string) {
+  const hit = tokens.get(id);
+  if (hit) return hit;
+  const res = await fetch(`${MIRROR[net]}/api/v1/tokens/${id}`, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`token ${id} answered ${res.status}`);
+  const j = (await res.json()) as { symbol?: string; decimals?: string | number };
+  const info = { symbol: j.symbol ?? id, decimals: Number(j.decimals ?? 0) };
+  tokens.set(id, info);
+  return info;
+}
+
+// A creator's own wallet, read from their own ENS name: where payouts land, the coin and chain they ask
+// for, and what that account holds of it. Nothing here is the treasury's.
+export async function creatorWallet(name: string) {
+  const profile = await readPayoutProfile(ens, name, chainId);
+  const account = profile.hederaEvm ? ((await accountForEvm(net, profile.hederaEvm)) ?? null) : null;
+  const prefs = profile.preferences.map((p) => {
+    const onHedera = p.chainId === BigInt(chainId);
+    return { chainId: p.chainId.toString(), onHedera, token: onHedera ? (p.address ? htsTokenFrom(p.address) ?? `0.0.${BigInt(p.address)}` : null) : p.address };
+  });
+  // The coin they hold payouts in: the first Hedera token they ask for, else the payout coin.
+  const coin = prefs.find((p) => p.onHedera && p.token)?.token ?? env.PAYOUT_TOKEN_ID;
+  const [info, balance] = await Promise.all([tokenInfo(coin).catch(() => null), account ? tokenBalance(net, account, coin).catch(() => null) : Promise.resolve(null)]);
+  return {
+    ens: profile.name,
+    account,
+    source: profile.hederaSource,
+    preferences: prefs,
+    coin: { id: coin, symbol: coin === env.PAYOUT_TOKEN_ID ? "USDC" : info?.symbol ?? coin, decimals: info?.decimals ?? 6, isPayoutToken: coin === env.PAYOUT_TOKEN_ID },
+    balanceMinor: balance?.toString() ?? null,
+  };
+}
+
 export { watDayStart, agentRegistrationKey };

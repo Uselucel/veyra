@@ -46,12 +46,12 @@ aside{border-right:1px solid var(--line);padding:24px 16px;display:flex;flex-dir
 .mark{display:flex;align-items:center;gap:10px;padding:0 12px}
 .mark img{height:19px;width:auto}
 nav{display:flex;flex-direction:column;gap:4px}
-nav button,nav a.ext{display:flex;align-items:center;gap:14px;min-height:44px;padding:0 12px;border-radius:12px;font-size:15px;font-weight:600;color:var(--fg-muted);cursor:pointer;background:none;border:0;text-align:left;width:100%}
-nav button svg,nav a.ext svg{width:18px;height:18px;flex:none}
+nav a.nv,nav a.ext{display:flex;align-items:center;gap:14px;min-height:44px;padding:0 12px;border-radius:12px;font-size:15px;font-weight:600;color:var(--fg-muted);cursor:pointer;background:none;border:0;text-align:left;width:100%}
+nav a.nv svg,nav a.ext svg{width:18px;height:18px;flex:none}
 nav a.ext .out{width:14px;height:14px;margin-left:auto;color:var(--fg-subtle)}
 .nsep{height:1px;background:var(--line);margin:12px 12px}
-nav button:hover,nav a.ext:hover{background:var(--hover);color:var(--white)}
-nav button[aria-current="page"]{background:var(--signature);color:var(--on-signature)}
+nav a.nv:hover,nav a.ext:hover{background:var(--hover);color:var(--white)}
+nav a.nv[aria-current="page"]{background:var(--signature);color:var(--on-signature)}
 .acct{margin-top:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .who2{display:flex;align-items:center;gap:10px;padding:11px 12px}
 .av{border-radius:50%;background:var(--tile);flex:none;object-fit:cover}
@@ -266,7 +266,7 @@ main>section{display:flex;flex-direction:column;gap:16px}
  aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:14px 16px;border-right:0;border-bottom:1px solid var(--line)}
  .mark{padding:4px 0}
  nav{flex-direction:row;flex-wrap:wrap;width:100%}
- nav button,nav a.ext{padding:8px 12px;font-size:14px;width:auto;min-height:40px}
+ nav a.nv,nav a.ext{padding:8px 12px;font-size:14px;width:auto;min-height:40px}
  .acct{display:none}
  main{padding:18px 16px 60px}
  .ph{flex-wrap:wrap;align-items:flex-start}

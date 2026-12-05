@@ -1,5 +1,11 @@
 "use strict";
 (() => {
+  // Old links carried the screen in a hash (/#wallets). Move them to the real path once, before anything runs.
+  {
+    const h = location.hash.slice(1);
+    if (h === "paper") { location.replace("/whitepaper"); return; }
+    if (h) history.replaceState(null, "", ["payouts", "wallets", "agent", "rules"].includes(h) ? "/" + h : location.pathname + location.search);
+  }
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const el = (tag, cls, text) => {
@@ -100,8 +106,10 @@
     wallets: ["Wallets", "Crypto or dollars, you choose"],
     agent: ["Agent", "What it may and may not do"],
     rules: ["Rules", "What the agent may and may not do"],
-    paper: ["Whitepaper", "How settlement works, in plain words"],
   };
+  const VIEWS = ["payouts", "wallets", "agent", "rules"];
+  // The screen a path names, or null for any other path.
+  const viewFor = (path) => { const v = path.replace(/^\/+|\/+$/g, ""); return VIEWS.includes(v) ? v : null; };
 
   function enter(w) {
     who = w;
@@ -114,12 +122,13 @@
     $("#who-sub").textContent = w.label;
     $("#who-handle").textContent = w.label;
     $("#dline").textContent = dateLine();
-    go(location.hash.slice(1) || "payouts");
+    go(viewFor(location.pathname) ?? "payouts", "replace");
     refresh();
   }
 
   function leave() {
     sessionStorage.removeItem("veyra.who");
+    history.replaceState(null, "", "/");
     who = null;
     $("#app").hidden = true;
     $("#gate").hidden = false;
@@ -137,11 +146,14 @@
     }
   }
 
-  function go(v) {
-    if (!["payouts", "wallets", "agent", "rules", "paper"].includes(v)) v = "payouts";
+  // Each screen is a real path. "push" adds a history entry, "replace" corrects the address, "pop" is
+  // the browser's own back or forward, which has already moved the address.
+  function go(v, how = "push") {
+    if (!VIEWS.includes(v)) v = "payouts";
     view = v;
-    if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
-    $$("nav button").forEach((b) => (b.getAttribute("data-view") === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+    const path = "/" + v;
+    if (how !== "pop" && location.pathname !== path) history[how === "replace" ? "replaceState" : "pushState"]({ view: v }, "", path);
+    $$("nav a[data-view]").forEach((b) => (b.getAttribute("data-view") === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
     $$("[data-screen]").forEach((s) => (s.hidden = s.getAttribute("data-screen") !== v));
     window.scrollTo({ top: 0 });
     render();
@@ -149,8 +161,17 @@
 
   async function refresh() {
     try { state = await api("/state"); } catch { state = state || { payouts: [], refusals: [], gigs: [], limits: {}, identity: {} }; }
-    await loadMine();
+    await Promise.all([loadMine(), loadWallet()]);
     render();
+  }
+
+  // The signed-in creator's own wallet, read from their own ENS name. A wallet with no name has none to read.
+  let wallet = null;
+  const isEns = (label) => /^[a-z0-9-]+(\.[a-z0-9-]+)*\.eth$/i.test(label ?? "");
+  async function loadWallet() {
+    if (!who || !isEns(who.label)) { wallet = null; return; }
+    try { wallet = { ens: who.label, ...(await api("/wallet?ens=" + encodeURIComponent(who.label))) }; }
+    catch (e) { wallet = wallet?.ens === who.label && !wallet.error ? wallet : { ens: who.label, error: e.message }; }
   }
 
   // Runs this visitor started, by gig. Everyone sees the same seeded gigs; only your own runs change your view.
@@ -538,44 +559,75 @@
     parent.append(d);
   }
 
+  // Any token's minor units, at its own decimals.
+  const units = (minor, decimals = 6, dp = 2) => {
+    const d = BigInt(decimals), m = toBig(minor), w = m / 10n ** d;
+    const f = d ? (m % 10n ** d).toString().padStart(Number(d), "0").slice(0, dp) : "";
+    return w.toLocaleString("en-US") + (f ? "." + f : "");
+  };
+  const CHAINS = { "296": "Hedera testnet", "295": "Hedera", "1301": "Unichain Sepolia", "11155111": "Sepolia", "1": "Ethereum" };
+  const chainName = (id) => CHAINS[id] ?? "chain " + id;
+
   function renderWallets() {
     $$(".wsw button").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-unit") === unit)));
     const id = state.identity ?? {};
-    const bal = id.treasuryBalance;
-    $("#bal-k").replaceChildren(icon("l-wallet"), unit === "crypto" ? "Treasury, USDC on Hedera" : "Treasury, in dollars");
-    $("#bal").textContent = bal == null ? "Not funded" : unit === "crypto" ? usdc(bal) + " USDC" : dollars(bal);
-    $("#bal-name").textContent = id.names?.treasury ?? "treasury";
-    $("#bal-sub").textContent = bal == null ? "Not set up yet" : unit === "crypto" ? id.treasuryAccount ?? "" : `${id.treasuryAccount ?? ""} · USDC counted one to one`;
+    const w = wallet && !wallet.error && wallet.ens === who.label ? wallet : null;
+    const coin = w?.coin ?? { symbol: "USDC", decimals: 6, isPayoutToken: true };
+    // Only USDC has a dollar figure: it is counted one to one. Another coin stays in its own units.
+    const inDollars = unit === "fiat" && coin.isPayoutToken;
+    const bal = w?.balanceMinor;
+    const pending = !isEns(who.label) ? "No ENS name" : wallet?.error ? "Not readable" : !w ? "Reading" : null;
+    $("#bal-k").replaceChildren(icon("l-wallet"), inDollars ? "Your balance, in dollars" : `Your balance, ${coin.symbol} on Hedera`);
+    $("#bal").textContent = pending ?? (bal == null ? "Not linked" : inDollars ? dollars(bal) : units(bal, coin.decimals) + " " + coin.symbol);
+    $("#bal-name").textContent = who.label;
+    $("#bal-sub").textContent =
+      !isEns(who.label) ? "This wallet has no ENS name, so there is no payout account to read."
+      : wallet?.error ? `Your ENS name could not be read: ${wallet.error}`
+      : !w ? ""
+      : !w.account ? "Your ENS name does not name a Hedera account yet."
+      : inDollars ? `${w.account} · USDC counted one to one`
+      : unit === "fiat" ? `${w.account} · ${coin.symbol} has no dollar price on testnet`
+      : w.account;
     const acts = $("#bal-acts");
     acts.replaceChildren();
-    if (id.treasuryAccount) {
-      const hs = link(hashscan("account", id.treasuryAccount), "View on HashScan");
+    if (w?.account) {
+      const hs = link(hashscan("account", w.account), "View on HashScan");
       hs.append(icon("l-external-link"));
       const cp = el("button", "soft", "Copy account");
       cp.type = "button";
       cp.prepend(icon("l-copy"));
-      cp.addEventListener("click", () => navigator.clipboard?.writeText(id.treasuryAccount).then(() => { cp.lastChild.textContent = "Copied"; }));
+      cp.addEventListener("click", () => navigator.clipboard?.writeText(w.account).then(() => { cp.lastChild.textContent = "Copied"; }));
       acts.append(hs, cp);
     }
+
     const act = $("#activity");
     act.replaceChildren();
-    const paid = [...(state.payouts ?? []), ...minePayout.values()].filter((p) => p.status === "paid");
-    if (!paid.length) act.append(el("p", "sub", "No payouts have left the treasury yet."));
+    const paid = [...(state.payouts ?? []), ...minePayout.values()].filter((p) => p.status === "paid" && p.creator_ens === who.label);
+    if (!paid.length) act.append(el("p", "sub", "No payouts to you yet."));
     for (const p of paid.slice(0, 8)) {
       const d = el("div", "act");
       const ic = el("span", "ict m");
       ic.append(icon("l-send"));
       const t = el("span");
-      t.append(el("b", null, labelFor(p)), el("span", null, `${p.creator_ens} · ${day(p.paid_at)} · ${num(p.views)} verified views`));
-      d.append(ic, t, el("span", "r", unit === "crypto" ? usdc(p.amount_minor) + " USDC" : dollars(p.amount_minor)));
+      t.append(el("b", null, labelFor(p)), el("span", null, `${day(p.paid_at)} · ${num(p.views)} verified views${p.route ? " · " + p.route : ""}`));
+      const swapped = p.out_token_id && p.out_amount_minor && w?.coin?.id === p.out_token_id;
+      const amt = unit === "fiat" ? dollars(p.amount_minor) : swapped ? units(p.out_amount_minor, coin.decimals) + " " + coin.symbol : usdc(p.amount_minor) + " USDC";
+      d.append(ic, t, el("span", "r", amt));
       act.append(d);
     }
+
     const acc = $("#accounts");
     acc.replaceChildren();
-    const chipFor = (kind, v) => { if (!v) return el("span", "chip", "not set up"); const a = link(hashscan(kind, v), "", "chip lnk"); a.append(icon("m-hedera"), v); return a; };
-    meth(acc, "Treasury", "pays creators", chipFor("account", id.treasuryAccount));
-    meth(acc, "Agent", "pays for reads", chipFor("account", id.agentAccount));
-    meth(acc, "Receipts", "every decision and payment", chipFor("topic", id.topic));
+    if (!w) {
+      acc.append(el("p", "sub", isEns(who.label) ? (wallet?.error ? "Nothing to show until your ENS name can be read." : "Reading your ENS name.") : "Sign in with a wallet that has an ENS name to see where your payouts land."));
+      return;
+    }
+    let acctRight = el("span", "chip", "not set up");
+    if (w.account) { acctRight = link(hashscan("account", w.account), "", "chip lnk"); acctRight.append(icon("m-hedera"), w.account); }
+    meth(acc, "Account", w.source === "ensip-28" ? "Declared with your signed consent (ENSIP-28)" : w.source === "coin-type" ? "From your Hedera address record" : "Not named yet", acctRight);
+    const coinName = (p) => (p.onHedera ? (p.token === id.token ? "USDC" : p.token === w.coin.id ? w.coin.symbol : p.token ?? "HBAR") : p.token ? short(p.token) : "native coin");
+    if (!w.preferences.length) meth(acc, "Coin and chain", "No preference set, so you are paid the default", el("span", "chip", "USDC on " + chainName(id.network === "mainnet" ? "295" : "296")));
+    for (const p of w.preferences) meth(acc, "Coin and chain", "What your ENS name asks to be paid in (ENSIP-31)", el("span", "chip", `${coinName(p)} on ${chainName(p.chainId)}`));
   }
 
   /* ---------- Agent ---------- */
@@ -616,6 +668,9 @@
     line(box, "p", "bot", n.settler ?? "settler.veyra.eth", "Decides the route for each payout. Code fixes the amount and who is paid.", word("agent"));
     line(box, "n", "landmark", n.treasury ?? "treasury.veyra.eth", "The only account that pays creators.", acctLink(id.treasuryAccount) ?? word("not set up"));
     line(box, "n", "wallet", "Its own wallet", "Pays for each signed result it reads.", acctLink(id.agentAccount) ?? word("not set up"));
+    let topic = word("not set up");
+    if (id.topic) { topic = link(hashscan("topic", id.topic), "", "acct-id"); topic.append(icon("m-hedera"), document.createTextNode(id.topic)); }
+    line(box, "n", "file-check", "Receipts topic", "Every decision and payment, written to Hedera.", topic);
     line(box, "n", "key-round", n.verifier ?? "verifier.veyra.eth", "The key that signs every result from Lucel.", word(short(id.verifierAddress) || "not set"));
     const da = id.declaredAccount;
     if (da) line(box, da.verified ? "n" : "a", "badge-check", "Its Hedera account, declared", da.verified ? `${da.account ?? short(da.evm)} signed its consent to ${n.settler ?? "settler.veyra.eth"} (ENSIP-28).` : `Declared but ${da.why ?? "not signed"}.`, word(da.verified ? "signed" : "unsigned", da.verified ? "" : "warn"));
@@ -852,18 +907,24 @@
     $("#bell").addEventListener("click", () => {
       if (groups().pending.length) { tab = "pending"; go("payouts"); } else go("agent");
     });
-    $$("nav button").forEach((b) => b.addEventListener("click", () => go(b.getAttribute("data-view"))));
+    $$("nav a[data-view]").forEach((a) => a.addEventListener("click", (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      go(a.getAttribute("data-view"));
+    }));
     $$(".tab").forEach((b) => b.addEventListener("click", () => { tab = b.getAttribute("data-tab"); render(); }));
     $$(".wsw button").forEach((b) => b.addEventListener("click", () => { unit = b.getAttribute("data-unit"); render(); }));
     $("#m-close").addEventListener("click", closeModal);
     $("#modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeModal(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").hidden) closeModal(); });
-    window.addEventListener("hashchange", () => who && go(location.hash.slice(1)));
+    window.addEventListener("popstate", () => who && go(viewFor(location.pathname) ?? "payouts", "pop"));
     const saved = sessionStorage.getItem("veyra.who");
     if (saved) {
       try { const w = JSON.parse(saved); if (w.address || w.guest) { enter(w); return; } sessionStorage.removeItem("veyra.who"); }
       catch { sessionStorage.removeItem("veyra.who"); }
     }
+    // A pasted link to a screen opens on that screen, as the guest, rather than on the sign-in card.
+    if (viewFor(location.pathname)) { enter({ label: "enzo.eth", name: "Guest", guest: true }); return; }
     $("#gate").hidden = false;
   });
   setInterval(() => { if (who && !document.hidden && !(live && !live.done)) refresh(); }, 15000);

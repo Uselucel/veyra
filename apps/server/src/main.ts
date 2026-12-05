@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { streamSSE } from "hono/streaming";
@@ -75,6 +75,25 @@ agent.get("/state", async (c) => {
   );
 });
 
+// The signed-in creator's own wallet. Names only, read from public ENS records.
+const wallets = new Map<string, { at: number; value: Promise<unknown> }>();
+agent.get("/wallet", async (c) => {
+  const name = (c.req.query("ens") ?? "").toLowerCase();
+  if (!/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*\.eth$/.test(name)) return c.json({ error: "Not an ENS name." }, 400);
+  let hit = wallets.get(name);
+  if (!hit || Date.now() - hit.at > 30_000) {
+    hit = { at: Date.now(), value: chain.creatorWallet(name) };
+    hit.value.catch(() => wallets.delete(name));
+    if (wallets.size > 200) wallets.clear();
+    wallets.set(name, hit);
+  }
+  try {
+    return c.json(serialize(await hit.value));
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : "Could not read that name." }, 502);
+  }
+});
+
 agent.post("/runs", async (c) => {
   if (!runLimit(visitor(c))) return c.json({ error: "Too many runs from here. Try again in a few minutes." }, 429);
   const body = (await c.req.json().catch(() => ({}))) as { gig?: unknown };
@@ -129,6 +148,10 @@ agent.get("/runs/:id", async (c) => {
   return c.json(serialize({ run: r, decisions, topic: env.RECEIPTS_TOPIC_ID ?? null, network: env.HEDERA_NETWORK }));
 });
 
+// The app's screens are real paths. /agent is a screen; /agent/* is the API under it.
+const SCREENS = ["/payouts", "/wallets", "/agent", "/rules"] as const;
+const page = (c: Context) => { c.header("Cache-Control", "no-store"); return c.html(html()); };
+for (const path of SCREENS) app.get(path, page);
 app.route("/agent", agent);
 
 const html = () => (existsSync(join(PUBLIC, "index.html")) ? readFileSync(join(PUBLIC, "index.html"), "utf8") : "<!doctype html><title>Veyra</title>");
@@ -143,7 +166,7 @@ app.get("/.well-known/agent-registration.json", (c) => {
 });
 app.get("/favicon.ico", (c) => c.body(null, 204));
 app.get("/robots.txt", (c) => c.text("User-agent: *\nAllow: /\n"));
-app.get("/", (c) => { c.header("Cache-Control", "no-store"); return c.html(html()); });
+app.get("/", page);
 app.get("/whitepaper", (c) => {
   const f = join(PUBLIC, "whitepaper.html");
   c.header("Cache-Control", "no-store");

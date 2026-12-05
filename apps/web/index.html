@@ -73,12 +73,12 @@
   <aside>
     <div class="mark"><a href="https://lucel.co" class="home"><img src="/assets/brand/lucel-logo-white.svg" alt="Lucel, back to lucel.co" width="76" height="19"></a><span class="vt">Veyra</span></div>
     <nav aria-label="Main">
-      <button type="button" data-view="payouts"><i data-lucide="banknote"></i>Payouts</button>
-      <button type="button" data-view="wallets"><i data-lucide="wallet"></i>Wallets</button>
-      <button type="button" data-view="agent"><i data-lucide="bot"></i>Agent</button>
-      <button type="button" data-view="rules"><i data-lucide="shield-check"></i>Rules</button>
+      <a class="nv" href="/payouts" data-view="payouts"><i data-lucide="banknote"></i>Payouts</a>
+      <a class="nv" href="/wallets" data-view="wallets"><i data-lucide="wallet"></i>Wallets</a>
+      <a class="nv" href="/agent" data-view="agent"><i data-lucide="bot"></i>Agent</a>
+      <a class="nv" href="/rules" data-view="rules"><i data-lucide="shield-check"></i>Rules</a>
       <div class="nsep" role="separator"></div>
-      <button type="button" data-view="paper"><i data-lucide="book-open"></i>Whitepaper</button>
+      <a class="nv" href="/whitepaper"><i data-lucide="book-open"></i>Whitepaper</a>
       <a class="ext" href="https://lucel.co"><i data-lucide="house"></i>Lucel<i data-lucide="arrow-up-right" class="out"></i></a>
     </nav>
     <div class="acct">
@@ -114,7 +114,7 @@
         <button type="button" data-unit="crypto" aria-pressed="true"><svg aria-hidden="true"><use href="#m-usdc"/></svg>Crypto</button>
         <button type="button" data-unit="fiat" aria-pressed="false"><svg aria-hidden="true"><use href="#i-bank"/></svg>Dollars</button>
       </div>
-      <section class="bal" aria-label="Treasury balance">
+      <section class="bal" aria-label="Your balance">
         <div class="bal-fig">
           <span class="k" id="bal-k"></span>
           <span class="v" id="bal"></span>
@@ -124,9 +124,8 @@
         <p class="bal-note">Testnet only. No real money moves in this build.</p>
       </section>
       <div class="g2">
-        <div class="card"><div class="ch"><span class="icc m"><svg aria-hidden="true"><use href="#l-send"/></svg></span><h2>Recent payouts</h2><span class="r">from the treasury</span></div><div id="activity"></div></div>
-        <div class="card"><div class="ch"><span class="icc n"><svg aria-hidden="true"><use href="#l-landmark"/></svg></span><h2>Accounts</h2><span class="r">on Hedera</span></div><div id="accounts"></div>
-          <p class="sub">The agent pays for reads. Only the treasury pays creators.</p></div>
+        <div class="card"><div class="ch"><span class="icc m"><svg aria-hidden="true"><use href="#l-send"/></svg></span><h2>Recent payouts</h2><span class="r">to you</span></div><div id="activity"></div></div>
+        <div class="card"><div class="ch"><span class="icc n"><svg aria-hidden="true"><use href="#l-landmark"/></svg></span><h2>Where it lands</h2><span class="r">from your ENS name</span></div><div id="accounts"></div></div>
       </div>
     </section>
 
@@ -134,6 +133,7 @@
       <div class="card">
         <div class="ch"><span class="icc p"><svg aria-hidden="true"><use href="#l-bot"/></svg></span><h2>Who the agent is</h2><span class="r">read live from ENS on Sepolia</span></div>
         <div id="identity"></div>
+        <p class="sub">The agent and the treasury are different accounts. The agent pays for reads. Only the treasury pays creators.</p>
       </div>
       <div class="card">
         <div class="ch"><span class="icc a"><svg aria-hidden="true"><use href="#l-shield-alert"/></svg></span><h2>What it turned down</h2><span class="r">latest first</span></div>
@@ -154,34 +154,6 @@
       <div class="card">
         <div class="ch"><span class="icc n"><svg aria-hidden="true"><use href="#l-eye"/></svg></span><h2>What it can see</h2></div>
         <div id="sees"></div>
-      </div>
-    </section>
-    <section data-screen="paper" hidden>
-      <div class="card">
-        <div class="ch"><span class="icc p"><svg aria-hidden="true"><use href="#l-book-open"/></svg></span><h2>How Veyra settles</h2><span class="r">v1 · Dec 2026</span></div>
-        <p class="sub prose">A creator posts for a brand. Lucel checks the views against the platform and signs the result. Veyra reads that one signed object, works out the share in integer minor units, pays it on Hedera and writes the receipt to a public topic. No person approves the payment and no person can change the amount.</p>
-      </div>
-      <div class="g2 even">
-        <div class="card">
-          <div class="ch"><span class="icc m"><svg aria-hidden="true"><use href="#l-check"/></svg></span><h2>What is on chain</h2></div>
-          <div class="act"><span class="ict m"><svg aria-hidden="true"><use href="#l-send"/></svg></span><span><b>The payment</b><span>Moved as a token transfer.</span></span><span class="r"><span class="word">HTS</span></span></div>
-          <div class="act"><span class="ict m"><svg aria-hidden="true"><use href="#l-file-check"/></svg></span><span><b>The receipt</b><span>Written before the run reports success.</span></span><span class="r"><span class="word">HCS</span></span></div>
-          <div class="act"><span class="ict m"><svg aria-hidden="true"><use href="#l-scale"/></svg></span><span><b>The decision trail</b><span>Every route chosen and every refusal.</span></span><span class="r"><span class="word">HCS</span></span></div>
-          <div class="act"><span class="ict m"><svg aria-hidden="true"><use href="#l-id-card"/></svg></span><span><b>The agent</b><span>Its name and registry entry.</span></span><span class="r"><span class="word">ENS, ERC-8004</span></span></div>
-        </div>
-        <div class="card">
-          <div class="ch"><span class="icc n"><svg aria-hidden="true"><use href="#l-lock"/></svg></span><h2>What is not</h2></div>
-          <div class="act"><span class="ict n"><svg aria-hidden="true"><use href="#l-eye"/></svg></span><span><b>The view count</b><span>Checked by Lucel and signed off chain.</span></span><span class="r"><span class="word">signed</span></span></div>
-          <div class="act"><span class="ict n"><svg aria-hidden="true"><use href="#l-key-round"/></svg></span><span><b>Your keys</b><span>They stay in your wallet.</span></span><span class="r"><span class="word">yours</span></span></div>
-          <div class="act"><span class="ict n"><svg aria-hidden="true"><use href="#l-user-x"/></svg></span><span><b>Your personal data</b><span>Nothing about you is written.</span></span><span class="r"><span class="word">never</span></span></div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="ch"><span class="icc a"><svg aria-hidden="true"><use href="#l-book-open"/></svg></span><h2>Read the full paper</h2></div>
-        <div class="macts">
-          <a class="btn pri" href="/whitepaper">Open the paper</a>
-          <a class="btn ghost" href="https://github.com/Uselucel/veyra" rel="noopener" target="_blank">Read the code</a>
-        </div>
       </div>
     </section>
   </main>

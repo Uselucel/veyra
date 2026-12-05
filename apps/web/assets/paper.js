@@ -13,6 +13,16 @@
       if (on) a.setAttribute("aria-current", "location"); else a.removeAttribute("aria-current");
     }
   };
+  // Section links scroll without writing a hash, so the address stays /whitepaper. An old link that
+  // carried one still lands on its section, then the hash is dropped.
+  const to = (id, smooth) => { const h = document.getElementById(id); if (h) h.scrollIntoView({ behavior: smooth ? "smooth" : "auto" }); };
+  document.addEventListener("click", (e) => {
+    const a = e.target instanceof Element ? e.target.closest('a[href^="#"]') : null;
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    to(a.getAttribute("href").slice(1), true);
+  });
+  if (location.hash) { const id = decodeURIComponent(location.hash.slice(1)); history.replaceState(null, "", location.pathname + location.search); to(id, false); }
   window.addEventListener("scroll", sync, { passive: true });
   sync();
 })();
