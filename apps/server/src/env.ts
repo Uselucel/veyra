@@ -19,12 +19,13 @@ const Env = z.object({
   SETTLER_CONTRACT_ID: opt,
 
   RESULT_ENDPOINT: z.string().url().default("https://lucel.co/api/veyra/v1/results"),
+  // Lucel's reasoning endpoint: one route decision per run, paid over x402. Veyra holds no credential for it.
+  ROUTE_ENDPOINT: z.string().url().default("https://lucel.co/api/veyra/v1/route"),
+  ROUTE_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
 
   SEPOLIA_RPC_URL: z.string().url().default("https://ethereum-sepolia-rpc.publicnode.com"),
   ENS_ROOT: z.string().default("veyra.eth"),
 
-  ANTHROPIC_API_KEY: opt,
-  AGENT_MODEL: z.string().default("claude-opus-5-5"),
 
   UNICHAIN_RPC_URL: z.string().url().default("https://sepolia.unichain.org"),
   EVM_TREASURY_PRIVATE_KEY: opt,

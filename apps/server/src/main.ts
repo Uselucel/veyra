@@ -68,7 +68,7 @@ agent.get("/state", async (c) => {
         perPayoutMinor: L.perPayoutMinor, perDayMinor: L.perDayMinor, reviewWindowSec: L.reviewWindowSec,
         perReadMinor: L.perReadMinor, readsPerDayMinor: L.readsPerDayMinor, maxSlippageBps: L.maxSlippageBps, replayWindowSec: L.replayWindowSec,
       },
-      model: env.ANTHROPIC_API_KEY ? env.AGENT_MODEL : null,
+      reasoning: { endpoint: env.ROUTE_ENDPOINT, fallback: "rules" },
       payouts,
       refusals,
     }),

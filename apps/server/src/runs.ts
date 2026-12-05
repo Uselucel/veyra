@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { settle, execute, withFallback, ruleDecider, makeModelDecider, type Deps, type Step, type RunOutcome } from "@veyra/agent";
+import { settle, execute, withFallback, makeRemoteDecider, type Deps, type Step, type RunOutcome } from "@veyra/agent";
 import { VeyraError, watDayStart, computeShare, type VerifiedResult } from "@veyra/core";
 import { env } from "./env";
 import { q, pool } from "./db";
@@ -10,7 +10,8 @@ type Live = { steps: Step[]; done: RunOutcome | null; listeners: Set<(e: { type:
 const live = new Map<string, Live>();
 
 const store = pgStore(env.RECEIPTS_TOPIC_ID);
-const decide = env.ANTHROPIC_API_KEY ? withFallback(makeModelDecider(env.ANTHROPIC_API_KEY, env.AGENT_MODEL)) : ruleDecider;
+// Lucel decides the route, paid per call; if it is slow, down or over the read ceiling, the rules do (PRD 4).
+const decide = withFallback(makeRemoteDecider(chain.makeAskRoute(() => store.readsSince(watDayStart(new Date()))), { timeoutMs: env.ROUTE_TIMEOUT_MS }));
 
 // The browser names a gig; it can never submit a result (PRD 8). What a gig shows (post, views, rate) is
 // display only; the amount paid always comes from the signed result.

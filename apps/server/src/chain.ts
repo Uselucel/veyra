@@ -3,8 +3,8 @@ import { makeEnsClient, readPayoutProfile, resolveVerifier, getText, getAddr, ag
 import {
   makeClient, accountForEvm, isAssociated, htsTransfer, hcsWrite, entityToEvm, HEDERA_CHAIN_ID, tokenBalance, evmForAccount,
 } from "@veyra/hedera";
-import { createReader } from "@veyra/x402";
-import type { RouteOption } from "@veyra/agent";
+import { createReader, createRouteAsker } from "@veyra/x402";
+import type { RouteOption, AskRoute } from "@veyra/agent";
 import { env, names } from "./env";
 
 export const ens = makeEnsClient({ rpcUrl: env.SEPOLIA_RPC_URL });
@@ -16,10 +16,12 @@ export const hedera =
 const treasuryClient =
   env.TREASURY_ACCOUNT_ID && env.TREASURY_PRIVATE_KEY ? makeClient(net, env.TREASURY_ACCOUNT_ID, env.TREASURY_PRIVATE_KEY) : null;
 
-const reader =
+const x402cfg =
   env.AGENT_ACCOUNT_ID && env.AGENT_PRIVATE_KEY
-    ? createReader({ accountId: env.AGENT_ACCOUNT_ID, privateKey: env.AGENT_PRIVATE_KEY, network: `hedera:${net}`, asset: env.PAYOUT_TOKEN_ID })
+    ? { accountId: env.AGENT_ACCOUNT_ID, privateKey: env.AGENT_PRIVATE_KEY, network: `hedera:${net}` as const, asset: env.PAYOUT_TOKEN_ID }
     : null;
+const reader = x402cfg ? createReader(x402cfg) : null;
+const asker = x402cfg ? createRouteAsker(x402cfg) : null;
 
 export const limits = DEFAULT_LIMITS;
 
@@ -31,6 +33,14 @@ export async function fetchResult(campaignId: string, creator: string, readsToda
   const r = await reader(url, { perReadMinor: limits.perReadMinor, remainingTodayMinor: remaining });
   return { body: r.body, url, paidMinor: r.payment?.amountMinor ?? 0n, tx: r.payment?.transaction ?? null };
 }
+
+// pay_and_ask_route: the route decision costs a read and counts against the same daily read ceiling.
+export const makeAskRoute = (readsToday: () => Promise<bigint>): AskRoute => async (question) => {
+  if (!asker) throw new VeyraError("INVALID_INPUT", "The agent's Hedera account is not set up yet, so it cannot pay for reasoning.");
+  const remaining = limits.readsPerDayMinor - (await readsToday());
+  const a = await asker(env.ROUTE_ENDPOINT, question, { perReadMinor: limits.perReadMinor, remainingTodayMinor: remaining });
+  return { route: a.route, reason: a.reason, payment: a.payment, url: env.ROUTE_ENDPOINT };
+};
 
 let verifierCache: { at: number; addr: `0x${string}` } | null = null;
 export async function verifierAddress() {
