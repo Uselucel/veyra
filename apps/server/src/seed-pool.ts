@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { q } from "./db";
-import { poolGig, poolFixture, poolShareMinor, pendingGig, PENDING_POOL, unichainGig, ceilingGig, type PoolGig } from "./demo-pool";
+import { poolGig, poolFixture, poolShareMinor, pendingGig, PENDING_POOL, unichainGig, ceilingGig, CEILING_POOL, type PoolGig } from "./demo-pool";
 
 const target = Number(process.argv[2] ?? 12);
 const dir = process.env.FIXTURES_DIR;
@@ -32,8 +32,8 @@ const insert = (g: PoolGig) =>
   );
 
 // The hidden gig behind "Go over the ceiling" on the Rules screen, with its signed result.
-{
-  const g = ceilingGig();
+for (let n = 0; n <= CEILING_POOL; n++) {
+  const g = ceilingGig(n);
   const file = join(dir, `${g.campaignId}.json`);
   if (!existsSync(file)) writeFileSync(file, JSON.stringify(poolFixture(g), null, 2) + "\n");
   await insert(g);

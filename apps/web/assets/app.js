@@ -843,7 +843,7 @@
       return { tone: "bad", code: (x?.run?.error_code ?? st ?? "no answer").toUpperCase(), text: x?.run?.error_message ?? "See the run on Payouts." };
     } },
     { ico: "gauge", title: "Go over the ceiling", sub: () => `Settle a gig worth 350 USDC, above the ${wholeDollars(state.limits?.perPayoutMinor)} per-payout ceiling`, go: async () => {
-      const r = await post("/runs", { gig: "gig_try_ceiling" });
+      const r = await post("/try/ceiling", {});
       if (!r.ok) return { tone: "bad", code: `HTTP ${r.status}`, text: r.body.error };
       const x = await waitRun(r.body.id);
       const st = x?.run?.status;

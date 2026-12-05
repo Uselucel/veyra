@@ -154,10 +154,14 @@ export function unichainGig(n: number): PoolGig {
 
 // Try to break it, "Go over the ceiling": a signed result worth more than the per-payout ceiling. Settling it
 // queues the payout for the review window instead of paying. It is never listed among the gigs.
-export function ceilingGig(): PoolGig {
+// Ten of them, so each press queues a fresh one; after that a press replays the last decision.
+export const CEILING_POOL = 10;
+export function ceilingGig(n = 0): PoolGig {
+  if (!Number.isInteger(n) || n < 0 || n > CEILING_POOL) throw new Error(`ceiling gigs run from 0 to ${CEILING_POOL}`);
+  const sfx = n ? `_${String(n).padStart(2, "0")}` : "";
   return {
-    id: "gig_try_ceiling",
-    campaignId: "cmp_try_ceiling",
+    id: `gig_try_ceiling${sfx}`,
+    campaignId: `cmp_try_ceiling${sfx}`,
     creator: "enzo.eth",
     brand: "Big Brand",
     title: "Over the ceiling",

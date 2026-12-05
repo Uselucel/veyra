@@ -175,6 +175,21 @@ agent.post("/try/record", async (c) => {
   }
 });
 
+// Try to break it, "Go over the ceiling": settles the first hidden over-ceiling gig nobody has pressed yet.
+agent.post("/try/ceiling", async (c) => {
+  if (!runLimit(visitor(c))) return c.json({ error: "Too many runs from here. Try again in a few minutes." }, 429);
+  const [g] = await q<{ id: string }>(
+    `select g.id from gigs g where g.id like 'gig_try_ceiling%'
+      order by (exists (select 1 from payouts p where p.campaign_id = g.campaign_id)), g.id desc limit 1`,
+  ).catch(() => []);
+  if (!g) return c.json({ error: "The over-ceiling gigs are not seeded." }, 503);
+  try {
+    return c.json({ id: await startRun(g.id) });
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : "Could not start." }, 503);
+  }
+});
+
 agent.get("/runs/:id/events", (c) => {
   const id = c.req.param("id");
   if (!/^run_[0-9a-f]{12}$/.test(id)) return c.text("not found", 404);
