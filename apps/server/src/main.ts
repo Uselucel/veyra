@@ -11,6 +11,9 @@ import { dbOk, q, pool } from "./db";
 import { loadGigs, startRun, subscribe, stopPayout, releaseDue, serialize } from "./runs";
 import * as chain from "./chain";
 import { delegation, tryOtherRecord } from "./ens-status";
+import * as guests from "./guests";
+import { createAvatar } from "@dicebear/core";
+import * as openPeeps from "@dicebear/open-peeps";
 import { verifiedResultJsonSchema, watDayStart } from "@veyra/core";
 
 const PUBLIC = join(process.cwd(), "public");
@@ -22,6 +25,10 @@ const visitor = (c: { req: { header(n: string): string | undefined } }) =>
 const runLimit = rateLimit(5, 10 * 60_000);
 const stopLimit = rateLimit(20, 10 * 60_000);
 const tryLimit = rateLimit(30, 10 * 60_000);
+const ENS_NAME = /^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*\.eth$/;
+const guestLimit = rateLimit(20, 10 * 60_000);
+const mintLimit = rateLimit(2, 30 * 60_000);
+const mintAll = rateLimit(20, 60 * 60_000);
 
 const agent = new Hono();
 
@@ -49,7 +56,8 @@ const identity = () => {
 agent.get("/state", async (c) => {
   const id = await identity();
   const L = chain.limits;
-  const gigs = await loadGigs().catch(() => []);
+  const me = (c.req.query("me") ?? "").toLowerCase();
+  const gigs = await loadGigs(ENS_NAME.test(me) ? me : undefined).catch(() => []);
   const runIds = gigs.map((g) => g.run_id).filter((x): x is string => Boolean(x));
   const payouts = pool
     ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, out_token_id, out_amount_minor::text, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts where run_id = any($1) or status = 'queued' order by created_at desc", [runIds]).catch(() => [])
@@ -144,7 +152,6 @@ agent.post("/runs", async (c) => {
 
 // PRD 5.4: the one record a creator delegated to the settler, as their resolver reports it.
 const delegations = new Map<string, { at: number; value: Promise<unknown> }>();
-const ENS_NAME = /^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*\.eth$/;
 agent.get("/delegation", async (c) => {
   const name = (c.req.query("ens") ?? "").toLowerCase();
   if (!ENS_NAME.test(name)) return c.json({ error: "Not an ENS name." }, 400);
@@ -236,6 +243,68 @@ agent.get("/runs/:id", async (c) => {
 const SCREENS = ["/payouts", "/wallets", "/agent", "/rules"] as const;
 const page = (c: Context) => { c.header("Cache-Control", "no-store"); return c.html(html()); };
 for (const path of SCREENS) app.get(path, page);
+/* Guest names: a ready subname of veyra.eth for each visitor, or one minted while they watch. */
+const onlyKey = (body: unknown, key: string) =>
+  body && typeof body === "object" && !Array.isArray(body) && Object.keys(body).length === 1 && typeof (body as Record<string, unknown>)[key] === "string"
+    ? ((body as Record<string, string>)[key] as string)
+    : null;
+const titleCase = (label: string) => label.replace(/\d+$/, "").replace(/^./, (ch) => ch.toUpperCase());
+
+agent.get("/guest/pool", async (c) => {
+  if (!guests.guestsReady()) return c.json({ names: [], ready: false });
+  return c.json({ names: await guests.readyNames(24), ready: true });
+});
+
+// The first name a visitor typed: the ready name that matches it, taken for them, or the pool to pick from.
+agent.post("/guest/start", async (c) => {
+  if (!guestLimit(visitor(c))) return c.json({ error: "Too many tries from here. Try again in a few minutes." }, 429);
+  const first = onlyKey(await c.req.json().catch(() => null), "first");
+  const label = first ? guests.cleanLabel(first) : null;
+  if (!label) return c.json({ error: "Type a first name, letters only.", code: "INVALID_INPUT" }, 400);
+  const match = await guests.findReady(label);
+  const taken = match ? await guests.claim(match) : null;
+  if (taken) return c.json({ claimed: { ...taken, first: titleCase(taken.label) } });
+  return c.json({ label, names: await guests.readyNames(24) });
+});
+
+agent.post("/guest/claim", async (c) => {
+  if (!guestLimit(visitor(c))) return c.json({ error: "Too many tries from here. Try again in a few minutes." }, 429);
+  const name = (onlyKey(await c.req.json().catch(() => null), "name") ?? "").toLowerCase();
+  if (!ENS_NAME.test(name) || !name.endsWith(`.${env.ENS_ROOT}`)) return c.json({ error: "Not a guest name.", code: "INVALID_INPUT" }, 400);
+  const taken = await guests.claim(name);
+  if (!taken) return c.json({ error: "Someone just took that name. Pick another one.", code: "TAKEN" }, 409);
+  return c.json({ claimed: { ...taken, first: titleCase(taken.label) } });
+});
+
+agent.post("/guest/mint", async (c) => {
+  if (!guests.guestsReady()) return c.json({ error: "Minting is not set up on this server." }, 503);
+  const first = onlyKey(await c.req.json().catch(() => null), "first");
+  const label = first ? guests.cleanLabel(first) : null;
+  if (!label) return c.json({ error: "Type a first name, letters only.", code: "INVALID_INPUT" }, 400);
+  if (!mintLimit(visitor(c)) || !mintAll("all")) return c.json({ error: "A lot of names are being minted right now. Pick a ready one, or try again later." }, 429);
+  const name = await guests.mintForVisitor(label);
+  if (!name) return c.json({ error: "No free name near that one. Pick a ready name." }, 409);
+  return c.json({ name });
+});
+
+agent.get("/guest/mint/:name", async (c) => {
+  const name = c.req.param("name").toLowerCase();
+  if (!ENS_NAME.test(name)) return c.json({ error: "Not a name." }, 400);
+  const row = await guests.mintStatus(name);
+  return row ? c.json(row) : c.json({ error: "No such mint." }, 404);
+});
+
+// The avatar on its square tile: same seed and colours as the dashboard's, without the round crop.
+const PEEP_PALETTE = ["FF8A1F", "CC5500", "00C46A", "8B3DFF"];
+const PEEP_FACES = ["awe", "calm", "cheeky", "cute", "driven", "eatingHappy", "explaining", "lovingGrin1", "lovingGrin2", "smile", "smileBig", "smileLOL", "smileTeethGap"];
+const PEEP_ACCESSORIES = ["glasses", "glasses2", "glasses3", "glasses4", "glasses5", "sunglasses", "sunglasses2"];
+agent.get("/avatar/:file", (c) => {
+  const seed = c.req.param("file").replace(/\.svg$/, "");
+  if (!/^[a-z0-9]{16,64}$/.test(seed)) return c.body(null, 404);
+  const svg = createAvatar(openPeeps, { seed, backgroundColor: PEEP_PALETTE, radius: 0, face: PEEP_FACES as never, accessories: PEEP_ACCESSORIES as never, accessoriesProbability: 25, maskProbability: 0 }).toString();
+  return c.body(svg, 200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=31536000, immutable" });
+});
+
 app.route("/agent", agent);
 
 const html = () => (existsSync(join(PUBLIC, "index.html")) ? readFileSync(join(PUBLIC, "index.html"), "utf8") : "<!doctype html><title>Veyra</title>");
@@ -259,6 +328,7 @@ app.get("/whitepaper", (c) => {
 app.notFound((c) => (c.req.path.startsWith("/agent") ? c.json({ error: "not found" }, 404) : c.redirect("/", 302)));
 
 setInterval(() => void releaseDue().catch(() => null), 15_000).unref();
+setInterval(() => guests.topUpSoon(), 3 * 60_000).unref();
 
 const port = env.PORT;
 serve({ fetch: app.fetch, port }, () => console.log(`veyra listening on ${port}`));

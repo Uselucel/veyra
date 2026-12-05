@@ -176,3 +176,29 @@ export function ceilingGig(n = 0): PoolGig {
     sort: 9999,
   };
 }
+
+// Two small gigs for a guest's own name, made when they take it. Kept small so the treasury lasts a day
+// of visitors: about 0.35 to 0.70 USDC each.
+export const GUEST_GIGS = 2;
+export function guestGig(name: string, n: number): PoolGig {
+  const label = name.split(".")[0]!;
+  let h = 0;
+  for (const ch of label) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+  const [brand, title] = BRANDS[(h + n) % BRANDS.length]!;
+  const platforms: Platform[] = ["x", "instagram", "youtube", "tiktok"];
+  return {
+    id: `gig_g_${label}_${n}`,
+    campaignId: `cmp_g_${label}_${n}`,
+    creator: name,
+    brand,
+    title,
+    platform: platforms[(h + n) % platforms.length]!,
+    state: "open",
+    stage: "ready",
+    views: 500 + Math.floor(mix(h, n) * 500),
+    rateMinor: 1_000_000,
+    shareBps: 7000,
+    closes: "closed today",
+    sort: n,
+  };
+}

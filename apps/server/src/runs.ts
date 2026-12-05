@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { settle, execute, withFallback, makeRemoteDecider, type Deps, type Step, type RunOutcome } from "@veyra/agent";
 import { VeyraError, watDayStart, computeShare, isOperational, type VerifiedResult } from "@veyra/core";
-import { env } from "./env";
+import { env, names } from "./env";
 import { q, pool } from "./db";
 import { pgStore } from "./store";
 import * as chain from "./chain";
@@ -23,9 +23,13 @@ export type Gig = {
   post: Record<string, unknown> | null; run_id: string | null; sort: number;
 };
 
-export async function loadGigs(): Promise<Gig[]> {
+// Every visitor sees the demo creators' gigs. A guest's own gigs show only to that guest.
+export async function loadGigs(me?: string): Promise<Gig[]> {
   if (!pool) return [];
-  return q<Gig>("select id, campaign_id, creator_ens, brand, title, state, stage, verified_views::text, rate_minor::text, share_bps, closes, platform, post, run_id, sort from gigs where id not like 'gig_try_%' order by sort");
+  return q<Gig>(
+    "select id, campaign_id, creator_ens, brand, title, state, stage, verified_views::text, rate_minor::text, share_bps, closes, platform, post, run_id, sort from gigs where id not like 'gig_try_%' and (creator_ens not like $1 or creator_ens = $2) order by sort",
+    [`%.${names.root}`, me ?? ""],
+  );
 }
 
 const newId = () => `run_${randomBytes(6).toString("hex")}`;

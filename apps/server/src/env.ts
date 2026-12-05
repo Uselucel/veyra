@@ -32,6 +32,13 @@ const Env = z.object({
   // ERC-8004 identity registry entry for the settler (BATCH_24 Part 2). Address from env, never source.
   AGENT_REGISTRY: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
   AGENT_ID: z.string().regex(/^[0-9]+$/).optional().catch(undefined),
+  // Guest names under veyra.eth: a key that may only register there, the subregistry, and the resolver only guest names use.
+  MINTER_PRIVATE_KEY: opt,
+  GUEST_REGISTRY: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
+  GUEST_RESOLVER: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
+  GUEST_POOL: z.coerce.number().int().min(4).max(60).default(20),
+  // The issuer's folder of demo results; guest gigs write theirs here.
+  FIXTURES_DIR: opt,
 
 
   UNICHAIN_RPC_URL: z.string().url().default("https://sepolia.unichain.org"),
