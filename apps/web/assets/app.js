@@ -41,6 +41,8 @@
     const f = (m % 10n ** DEC).toString().padStart(6, "0").slice(0, dp);
     return w.toLocaleString("en-US") + (dp ? "." + f : "");
   };
+  // A payout's exact amount: all six decimals, trailing zeros dropped down to two (0.69825, 2.12).
+  const usdcExact = (minor) => usdc(minor, 6).replace(/0{1,4}$/, "");
   const dollars = (minor) => {
     const cents = (toBig(minor) + 5000n) / 10000n;
     return "$" + (cents / 100n).toLocaleString("en-US") + "." + (cents % 100n).toString().padStart(2, "0");
@@ -419,7 +421,7 @@
     const sub = p.status === "queued" ? `Sends ${when(p.release_at)} unless stopped` : [plat, day(p.paid_at || p.created_at), num(p.views) + " views", p.route].filter(Boolean).join(" · ");
     t.append(el("b", null, labelFor(p)), el("span", null, sub));
     const r = el("span", "r");
-    r.append(el("span", "amt", usdc(p.amount_minor) + " USDC"), statusChip(p.status), ...(extra ?? []));
+    r.append(el("span", "amt", usdcExact(p.amount_minor) + " USDC"), statusChip(p.status), ...(extra ?? []));
     const gig = gigs().find((x) => x.campaign_id === p.campaign_id);
     b.append(lead(p.creator_ens, gig?.platform), t, r);
     b.addEventListener("click", onClick);
@@ -481,7 +483,7 @@
         t.append(el("b", null, `${gig.brand}, ${gig.title}`), el("span", null, [PLATFORMS[gig.platform], `${dollars(gig.rate_minor)} CPM`, `${num(gig.verified_views)} views`, gig.closes].filter(Boolean).join(" · ")));
         const r = el("span", "r");
         if (p?.status === "paid") {
-          r.append(el("span", "amt", usdc(p.amount_minor) + " USDC"), statusChip("paid"));
+          r.append(el("span", "amt", usdcExact(p.amount_minor) + " USDC"), statusChip("paid"));
         } else {
           r.append(el("span", "amt", usdc(expected(gig)) + " USDC"));
           const go = el("button", "btn ghost sm", "Settle");
@@ -613,7 +615,7 @@
       const t = el("span");
       t.append(el("b", null, labelFor(p)), el("span", null, `${day(p.paid_at)} · ${num(p.views)} verified views${p.route ? " · " + p.route : ""}`));
       const swapped = p.out_token_id && p.out_amount_minor && w?.coin?.id === p.out_token_id;
-      const amt = unit === "fiat" ? dollars(p.amount_minor) : swapped ? units(p.out_amount_minor, coin.decimals) + " " + coin.symbol : usdc(p.amount_minor) + " USDC";
+      const amt = unit === "fiat" ? dollars(p.amount_minor) : swapped ? units(p.out_amount_minor, coin.decimals) + " " + coin.symbol : usdcExact(p.amount_minor) + " USDC";
       d.append(ic, t, el("span", "r", amt));
       act.append(d);
     }
@@ -768,9 +770,13 @@
     return dl;
   }
 
+  const received = (p) => (p.out_token_id === "ETH" ? `${units(p.out_amount_minor ?? "0", 18, 8)} ETH on Unichain` : p.out_token_id ? `${usdc(p.out_amount_minor ?? "0")} of ${p.out_token_id}` : null);
+  const upFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const isEvmTx = (id) => /^0x[0-9a-fA-F]{64}$/.test(id ?? "");
+
   function actions(p) {
     const acts = el("div", "macts");
-    const url = p.transfer_tx ? txUrl(p.transfer_tx) : p.receipt_topic ? hashscan("topic", p.receipt_topic, p.receipt_seq) : null;
+    const url = p.transfer_tx && !isEvmTx(p.transfer_tx) ? txUrl(p.transfer_tx) : p.receipt_topic ? hashscan("topic", p.receipt_topic, p.receipt_seq) : null;
     if (!url) return acts;
     const a = link(url, "HashScan", "btn pri");
     a.append(icon("i-out"));
@@ -790,13 +796,13 @@
     else if (p.paid_at) to.append(" · " + when(p.paid_at));
     const [b, c] = BADGE[p.status] ?? [p.status, "warn"];
     openModal("Receipt", b, c, [
-      el("div", "mamt", usdc(p.amount_minor) + " USDC"), to, el("div", "tear"),
+      el("div", "mamt", usdcExact(p.amount_minor) + " USDC"), to, el("div", "tear"),
       rows([
         ["Views paid on", num(p.views)],
         ["Rate and share", `${dollars(p.rate_minor)} CPM · ${pct(p.share_bps)}`],
         ["Account", p.recipient],
         ["Route", p.route],
-        ["Received", p.out_token_id === "ETH" ? `${units(p.out_amount_minor ?? "0", 18, 8)} ETH on Unichain` : p.out_token_id ? `${usdc(p.out_amount_minor ?? "0")} of ${p.out_token_id}` : null],
+        ["Received", received(p)],
         ["Swap", p.swap_tx ? link(txUrl(p.swap_tx), p.swap_tx) : null],
         ["Transfer", p.swap_tx && p.transfer_tx ? link(txUrl(p.transfer_tx), p.transfer_tx) : null],
         ["Input", p.run_id ? resultRef(p) + " · signed" : null],
@@ -814,19 +820,19 @@
     (x?.run?.steps ?? []).forEach((s) => ol.append(stepItem(s)));
     const kids = [meta];
     if (x?.run?.steps?.length) kids.push(ol); else kids.push(el("p", "sub", "The steps for this run were not kept."));
-    const decisions = (x?.decisions ?? []).map((d) => [d.kind.replace("_", " "), d.hcs_seq && x.topic ? link(hashscan("topic", x.topic, d.hcs_seq), d.summary) : d.summary]);
+    const decisions = (x?.decisions ?? []).map((d) => [upFirst(d.kind.replace("_", " ")), d.hcs_seq && x.topic ? link(hashscan("topic", x.topic, d.hcs_seq), d.summary) : d.summary]);
     const [b, c] = BADGE[p.status] ?? [p.status, "warn"];
-    kids.push(el("div", "tear"), rows([[p.status === "paid" ? "Paid" : "Amount", el("span", "money", usdc(p.amount_minor) + " USDC")], ["Route", p.route], ["Swap", p.swap_tx ? link(txUrl(p.swap_tx), p.swap_tx) : null], ["Receipt", p.receipt_topic ? `topic ${p.receipt_topic}` : null], ...decisions]), actions(p));
+    kids.push(el("div", "tear"), rows([[p.status === "paid" ? "Paid" : "Amount", el("span", "money", usdcExact(p.amount_minor) + " USDC")], ["Route", p.route], ["Received", received(p)], ["Swap", p.swap_tx ? link(txUrl(p.swap_tx), p.swap_tx) : null], ["Transfer", p.swap_tx && p.transfer_tx ? link(txUrl(p.transfer_tx), p.transfer_tx) : null], ["Receipt", p.receipt_topic ? link(hashscan("topic", p.receipt_topic, p.receipt_seq), `topic ${p.receipt_topic} · seq ${p.receipt_seq ?? ""}`) : null], ...decisions]), actions(p));
     openModal("Agent run", b, c, kids, true);
   }
 
   function confirmStop(p) {
-    const t = el("p", "mto", `Stop the ${usdc(p.amount_minor)} USDC payout to ${p.creator_ens}? It will not be sent, and a second run cannot pay this result.`);
+    const t = el("p", "mto", `Stop the ${usdcExact(p.amount_minor)} USDC payout to ${p.creator_ens}? It will not be sent, and a second run cannot pay this result.`);
     const acts = el("div", "macts");
     const keep = el("button", "btn ghost", "Keep it");
     keep.type = "button";
     keep.addEventListener("click", closeModal);
-    const stop = el("button", "btn stop", `Stop ${usdc(p.amount_minor)} USDC`);
+    const stop = el("button", "btn stop", `Stop ${usdcExact(p.amount_minor)} USDC`);
     stop.type = "button";
     stop.addEventListener("click", async () => {
       stop.disabled = true;
