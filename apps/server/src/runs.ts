@@ -5,6 +5,7 @@ import { env } from "./env";
 import { q, pool } from "./db";
 import { pgStore } from "./store";
 import * as chain from "./chain";
+import { writeStatus, settlerAddress, STATUS_KEY } from "./ens-status";
 
 type Live = { steps: Step[]; done: RunOutcome | null; listeners: Set<(e: { type: string; data: unknown }) => void> };
 const live = new Map<string, Live>();
@@ -24,7 +25,7 @@ export type Gig = {
 
 export async function loadGigs(): Promise<Gig[]> {
   if (!pool) return [];
-  return q<Gig>("select id, campaign_id, creator_ens, brand, title, state, stage, verified_views::text, rate_minor::text, share_bps, closes, platform, post, run_id, sort from gigs order by sort");
+  return q<Gig>("select id, campaign_id, creator_ens, brand, title, state, stage, verified_views::text, rate_minor::text, share_bps, closes, platform, post, run_id, sort from gigs where id not like 'gig_try_%' order by sort");
 }
 
 const newId = () => `run_${randomBytes(6).toString("hex")}`;
@@ -83,11 +84,13 @@ export async function startRun(gigId: string, opts: { seeding?: boolean } = {}):
   void (async () => {
     const out = await settle(id, deps(id, fixture)).catch((e): RunOutcome => ({ status: "refused", code: "PAY_FAILED", message: String(e) }));
     const l = live.get(id)!;
+    // PRD 5.4: the one record the creator delegated. Shown as in progress now; the receipt does not wait for it.
+    const status = out.status === "paid" && settlerAddress() ? statusStep(l, fixture.creator) : null;
     l.done = out;
-    const status = out.status === "refused" ? (isOperational(out.code) ? "failed" : "refused") : out.status;
+    const runStatus = out.status === "refused" ? (isOperational(out.code) ? "failed" : "refused") : out.status;
     await q(
       "update runs set status=$2, route=$3, amount_minor=$4, error_code=$5, error_message=$6, decided_by=$7, steps=$8, finished_at=now() where id=$1",
-      [id, status, "payout" in out ? out.payout.route : null, "payout" in out ? out.payout.amountMinor.toString() : null,
+      [id, runStatus, "payout" in out ? out.payout.route : null, "payout" in out ? out.payout.amountMinor.toString() : null,
        out.status === "refused" ? out.code : null, out.status === "refused" ? out.message : null,
        "decidedBy" in out ? out.decidedBy : null, JSON.stringify(l.steps)],
     ).catch(() => null);
@@ -97,9 +100,37 @@ export async function startRun(gigId: string, opts: { seeding?: boolean } = {}):
       await q("update gigs set state='completed', stage=null, run_id=$2 where campaign_id=$1 and id like 'gig_pool_%' and state <> 'completed'", [fixture.campaignId, id]).catch(() => null);
     }
     for (const fn of l.listeners) fn({ type: "done", data: serialize(out) });
+    if (status && "payout" in out) await status(id, out.payout.amountMinor, out.payout.route);
     setTimeout(() => live.delete(id), 10 * 60_000);
   })();
   return id;
+}
+
+const fmt6 = (m: bigint) => `${m / 1_000_000n}.${(m % 1_000_000n).toString().padStart(6, "0")}`.replace(/0{1,4}$/, "");
+
+// Starts the status step, then returns the function that writes veyra.status on the creator's name and
+// files it on the trail. Failure leaves the payout as it is and says so on the step.
+function statusStep(l: Live, creator: string) {
+  const put = (state: Step["state"], detail: string) => {
+    const s: Step = { key: "status", label: "Wrote the status", detail, state, at: new Date().toISOString() };
+    const i = l.steps.findIndex((x) => x.key === s.key);
+    if (i >= 0) l.steps[i] = s; else l.steps.push(s);
+    for (const fn of l.listeners) fn({ type: "step", data: s });
+  };
+  put("on", `Writing ${STATUS_KEY} on ${creator}, the one record it was given`);
+  return async (runId: string, amountMinor: bigint, route: string) => {
+    const value = `paid ${fmt6(amountMinor)} USDC via ${route}, ${runId}, ${new Date().toISOString().slice(0, 16)}Z`;
+    try {
+      const tx = await writeStatus(creator, value);
+      put("done", `${STATUS_KEY} on ${creator} now reads "${value}" (Sepolia ${tx})`);
+      const summary = `Wrote ${STATUS_KEY} on ${creator}, the one record its owner delegated to the agent.`;
+      const seq = await chain.hcs({ v: 1, run: runId, kind: "status", summary, name: creator, key: STATUS_KEY, value, tx }).catch(() => null);
+      await store.decision(runId, "status", summary, { name: creator, key: STATUS_KEY, value, tx }, seq);
+    } catch (e) {
+      put("fail", `Could not write ${STATUS_KEY} on ${creator}: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]}. The payout stands.`);
+    }
+    await q("update runs set steps=$2 where id=$1", [runId, JSON.stringify(l.steps)]).catch(() => null);
+  };
 }
 
 export async function waitFor(id: string): Promise<RunOutcome> {
