@@ -5,6 +5,8 @@
 //   MODEL_ENDPOINT; this app holds no credential for the reasoning itself.
 // Both answer an unpaid request with 402 and a price in USDC on Hedera, and this app settles the
 // payment itself (it is its own facilitator and pays the network fee).
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Hono, type Context } from "hono";
 import { serve } from "@hono/node-server";
 import { z } from "zod";
@@ -39,10 +41,38 @@ const env = z.object({
   MODEL_ENDPOINT: z.string().url().optional().catch(undefined),
   MODEL_ENDPOINT_TOKEN: opt,
   MODEL_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+  // Demo results added after deploy (the seed pool). Read per request, so a top-up needs no redeploy.
+  FIXTURES_DIR: opt,
 }).parse(process.env);
 
 type Fixture = Omit<UnsignedResult, "schema" | "verifiedAt" | "verifier">;
-const FIXTURES: Record<string, Fixture> = Object.fromEntries([demo001, demo002, demo004, demo005].map((f) => [f.campaignId, f as Fixture]));
+const BUNDLED: Record<string, Fixture> = Object.fromEntries([demo001, demo002, demo004, demo005].map((f) => [f.campaignId, f as Fixture]));
+const FixtureFile = z.strictObject({
+  campaignId: z.string().regex(/^cmp_[a-z0-9_]{3,40}$/),
+  creator: z.strictObject({ ens: z.string().regex(/^[a-z0-9-]{1,40}\.eth$/) }),
+  post: z.strictObject({ platform: z.enum(["x", "instagram", "youtube", "tiktok"]), url: z.string().url() }),
+  verifiedViews: z.number().int().nonnegative().max(100_000_000),
+  rate: z.strictObject({ type: z.literal("cpm"), amountMinor: z.number().int().positive(), currency: z.literal("USD"), decimals: z.literal(6) }),
+  creatorShareBps: z.number().int().min(0).max(10_000),
+});
+let pool: { at: number; map: Record<string, Fixture> } = { at: 0, map: {} };
+function fixtureFor(campaignId: string): Fixture | undefined {
+  if (BUNDLED[campaignId]) return BUNDLED[campaignId];
+  if (!env.FIXTURES_DIR) return undefined;
+  if (Date.now() - pool.at > 15_000) {
+    const map: Record<string, Fixture> = {};
+    try {
+      for (const f of readdirSync(env.FIXTURES_DIR).filter((n) => n.endsWith(".json"))) {
+        const parsed = FixtureFile.safeParse(JSON.parse(readFileSync(join(env.FIXTURES_DIR, f), "utf8")));
+        if (parsed.success) map[parsed.data.campaignId] = parsed.data as Fixture;
+      }
+    } catch {
+      // A missing folder means no pool yet.
+    }
+    pool = { at: Date.now(), map };
+  }
+  return pool.map[campaignId];
+}
 
 const network = `hedera:${env.HEDERA_NETWORK}` as Network;
 const hex = (k: string) => k.replace(/^0x/, "");
@@ -187,7 +217,7 @@ results.get("/health", (c) => c.json({ ok: true, ready, reasoning: Boolean(env.M
 results.get("/v1/results/:campaignId", async (c: Context) => {
   const campaignId = c.req.param("campaignId") ?? "";
   const creator = c.req.query("creator") ?? "";
-  const fixture = FIXTURES[campaignId];
+  const fixture = fixtureFor(campaignId);
   // Check the request before any money moves: an unknown campaign or creator is never charged.
   if (!fixture || fixture.creator.ens !== creator) return c.json({ error: "No verified result for that campaign and creator." }, 404);
   if (!paywall) return c.json({ error: "The result endpoint is not set up yet." }, 503);

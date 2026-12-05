@@ -41,6 +41,20 @@ await build({
   logLevel: "warning",
 });
 
+await build({
+  entryPoints: [join(root, "apps/server/src/seed-pool.ts")],
+  bundle: true,
+  platform: "node",
+  target: "node22",
+  format: "esm",
+  outfile: join(out, "seed-pool.mjs"),
+  external: ["pg-native"],
+  plugins,
+  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  legalComments: "none",
+  logLevel: "warning",
+});
+
 const web = join(root, "apps/web");
 // Lucel's dashboard uses lucide-react; this page has no React, so the same icons are inlined from lucide-static at the same version.
 const lucideDir = join(dirname(require.resolve("lucide-static/package.json")), "icons");
