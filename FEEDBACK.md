@@ -1,6 +1,6 @@
 # Uniswap developer feedback
 
-From building Veyra at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Veyra is a settlement agent: when a creator's ENS payment preference names an EVM chain, it quotes a Uniswap v4 swap on Unichain Sepolia (chain 1301) before choosing how to pay. The quote is live in `apps/server/src/uniswap.ts`. The swap itself did not land in time; the last section says why.
+From building Veyra at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Veyra is a settlement agent: when a creator's ENS payment preference names an EVM chain, it quotes a Uniswap v4 swap on Unichain Sepolia (chain 1301) before choosing how to pay. The quote and the swap are both in `apps/server/src/uniswap.ts`. The swap landed late, on the last day; the section near the end says what got in the way.
 
 ## What worked
 
@@ -18,9 +18,14 @@ From building Veyra at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Veyra is a se
 7. **Empty pools fail opaquely.** Pools that are initialised with zero liquidity revert through the quoter as `UnexpectedRevertBytes(0x7c9c6e8f…)` (that is `PriceLimitAlreadyExceeded`) and `UnexpectedRevertBytes(0x7a5ed734…)` (`NotEnoughLiquidity(poolId)`). We decoded both by hashing selectors by hand. Surfacing the inner error name, or listing the wrapped selectors in the docs, would help.
 8. **`getSlot0` returns zeros for a pool that does not exist** instead of reverting. That is defensible, but it means "no pool" and "pool at price zero" look the same unless you also check liquidity.
 
-## Why the swap did not land
+## The swap landed late
 
-Execution needs an EVM treasury on Unichain Sepolia holding USDC and ETH for gas, plus Permit2 approvals and a Universal Router `V4_SWAP` command sequence. Funding that treasury needed a faucet with a bot check our automation cannot pass, and the Hedera route (SaucerSwap, the primary DeFi action in our spec) came first. So the agent offers the Uniswap route with its live quote, and paying it is refused with nothing spent. The quote, the slippage measure against the pool price and the pool choice are the parts we would keep.
+It went live on 5 Dec, the day before the deadline: 0.69825 USDC to 0.00017599 ETH through the Universal Router, then sent to the creator. What held it up:
+
+- **Funding the treasury.** Circle's USDC faucet was quick. Every Unichain Sepolia ETH faucet we tried wanted a mainnet balance, a GitHub link or a connected wallet, so we bridged Sepolia ETH through the L1 standard bridge instead.
+- **Which router.** The 2.1.2 router adds `minHopPriceX36` to `ExactInputSingleParams`; the older one does not. We read the verified source to tell them apart (item 3).
+- **Measuring what arrived.** Our first live swap succeeded, but reading the balance at the swap's block hit an RPC node a block behind. We now read the output from the PoolManager's `Swap` event in the receipt, which is exact and needs no extra call.
+- **Testing before funding.** With no fork tool to hand, we simulated `execute` with `eth_call` state overrides (USDC balance, token allowance and the Permit2 allowance slot). It caught nothing, but it meant the first real swap was not the first try.
 
 ## What would have helped most
 
