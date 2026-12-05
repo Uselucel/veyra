@@ -1,7 +1,7 @@
 // Uniswap v4 on Unichain Sepolia (PRD 6.3): a live quote for paying a creator whose preferences name an EVM chain.
 // Addresses come from env (UNISWAP_V4_QUOTER, UNISWAP_V4_STATEVIEW, UNICHAIN_USDC), never from source.
 // The pay path (payUniswap) swaps through the Universal Router and then sends what arrived to the creator.
-import { createPublicClient, createWalletClient, http, encodeAbiParameters, keccak256, parseAbi, getAddress, zeroAddress, maxUint160, maxUint256, type Address, type Hex } from "viem";
+import { createPublicClient, createWalletClient, http, decodeEventLog, encodeAbiParameters, keccak256, parseAbi, getAddress, zeroAddress, maxUint160, maxUint256, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { unichainSepolia } from "viem/chains";
 import { VeyraError } from "@veyra/core";
@@ -150,6 +150,24 @@ export function swapInput(qt: Pick<UniswapQuote, "fee" | "tickSpacing">, usdc: A
 export const ROUTER_ABI = ROUTER;
 export const V4_SWAP_COMMAND = V4_SWAP;
 
+const SWAP_EVENT = parseAbi(["event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)"]);
+// Deltas are from the swapper's side: the output currency's amount is positive, the USDC paid is negative.
+export function swapOutput(logs: readonly { data: Hex; topics: readonly Hex[] }[], qt: Pick<UniswapQuote, "fee" | "tickSpacing">, usdc: Address, out: Address): bigint | null {
+  const [c0, c1] = BigInt(usdc) < BigInt(out) ? [usdc, out] : [out, usdc];
+  const id = keccak256(encodeAbiParameters(KEY, [c0, c1, qt.fee, qt.tickSpacing, zeroAddress]));
+  for (const l of logs) {
+    try {
+      const d = decodeEventLog({ abi: SWAP_EVENT, data: l.data, topics: l.topics as [Hex, ...Hex[]] });
+      if (d.eventName !== "Swap" || d.args.id !== id) continue;
+      const got = c0 === usdc ? d.args.amount1 : d.args.amount0;
+      return got > 0n ? got : null;
+    } catch {
+      /* not a Swap log */
+    }
+  }
+  return null;
+}
+
 // Re-quotes after approvals, refuses above the slippage ceiling, re-checks the payout ceilings, swaps with a
 // minimum out on chain, then sends exactly what arrived to the creator. Both transaction hashes come back.
 export async function payUniswap(a: { to: string; tokenOut: string; amountMinor: bigint; maxSlippageBps: number; recheck: () => Promise<void> }) {
@@ -175,14 +193,12 @@ export async function payUniswap(a: { to: string; tokenOut: string; amountMinor:
   const input = swapInput(qt, usdc, out, a.amountMinor, minOut);
   const deadline = BigInt(Math.floor(Date.now() / 1000) + 300);
 
-  const before = native ? await client.getBalance({ address: account.address }) : await client.readContract({ address: out, abi: ERC20, functionName: "balanceOf", args: [account.address] });
   const swapHash = await wallet.writeContract({ address: getAddress(env.UNISWAP_UNIVERSAL_ROUTER!), abi: ROUTER, functionName: "execute", args: [V4_SWAP, [input], deadline], account, chain: unichainSepolia });
   const swapReceipt = await mined(swapHash, "The swap");
-  // What arrived: the balance change, adding back the gas the swap itself cost when the output is ETH.
-  const after = native
-    ? await client.getBalance({ address: account.address, blockNumber: swapReceipt.blockNumber })
-    : await client.readContract({ address: out, abi: ERC20, functionName: "balanceOf", args: [account.address], blockNumber: swapReceipt.blockNumber });
-  const amountOut = after - before + (native ? swapReceipt.gasUsed * swapReceipt.effectiveGasPrice : 0n);
+  // What arrived: the PoolManager's own Swap event for this pool, read from the receipt. Exact, and it does not
+  // depend on a balance read, which a load-balanced RPC can answer from a node a block behind.
+  const amountOut = swapOutput(swapReceipt.logs, qt, usdc, out);
+  if (amountOut == null) throw new VeyraError("SWAP_FAILED", `The swap left no Swap event for the pool (${swapHash}). The treasury keeps what it bought.`, { tx: swapHash });
   if (amountOut < minOut) throw new VeyraError("SWAP_FAILED", `The swap returned less than its minimum (${swapHash}).`, { tx: swapHash });
 
   const sendHash = native
