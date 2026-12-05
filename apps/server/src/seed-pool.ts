@@ -34,21 +34,27 @@ const insert = (g: PoolGig) =>
 // The Pending tab's gigs: always there, never settleable, so they don't count toward the target.
 for (let n = 1; n <= PENDING_POOL; n++) await insert(pendingGig(n));
 
-// One unpaid gig for the Unichain creator, so the Uniswap route is always reachable from the app.
-// A failed one counts as used: it may have swapped already, so it replays rather than pays twice.
+// Each swap route keeps SWAP_OPEN unpaid gigs, so a demo can settle it more than once: dayo.eth through
+// SaucerSwap, kemi.eth through Uniswap v4. A failed one counts as used: it may have swapped already, so it
+// replays rather than pays twice.
+const SWAP_OPEN = 3;
 const unpaidOn = async (creator: string) =>
-  (await q("select 1 from gigs g where g.creator_ens = $1 and g.state = 'open' and g.stage = 'ready' and not exists (select 1 from payouts p where p.campaign_id = g.campaign_id and p.status in ('paid','paying','queued','failed'))", [creator])).length;
-if (!(await unpaidOn("kemi.eth"))) {
-  for (let n = 1; n <= 99; n++) {
-    const g = unichainGig(n);
+  (await q("select 1 from gigs g where g.creator_ens = $1 and (g.state = 'active' or (g.state = 'open' and g.stage = 'ready')) and not exists (select 1 from payouts p where p.campaign_id = g.campaign_id and p.status in ('paid','paying','queued','failed'))", [creator])).length;
+async function keepOpen(creator: string, label: string, make: (n: number) => PoolGig, max: number) {
+  let open = await unpaidOn(creator);
+  for (let n = 1; n <= max && open < SWAP_OPEN; n++) {
+    const g = make(n);
+    if (g.creator !== creator) continue;
     if ((await q("select 1 from gigs where id = $1 or campaign_id = $2", [g.id, g.campaignId])).length) continue;
-    const file = join(dir, `${g.campaignId}.json`);
+    const file = join(dir!, `${g.campaignId}.json`);
     if (!existsSync(file)) writeFileSync(file, JSON.stringify(poolFixture(g), null, 2) + "\n");
     await insert(g);
-    console.log(`added ${g.id} kemi.eth (Unichain) ${(Number(poolShareMinor(g)) / 1e6).toFixed(2)} USDC`);
-    break;
+    open++;
+    console.log(`added ${g.id} ${creator} (${label}) ${(Number(poolShareMinor(g)) / 1e6).toFixed(2)} USDC`);
   }
 }
+await keepOpen("kemi.eth", "Uniswap", unichainGig, 99);
+await keepOpen("dayo.eth", "SaucerSwap", poolGig, 999);
 
 let have = await unpaid();
 const added: string[] = [];
