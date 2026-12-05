@@ -106,7 +106,7 @@ export function registrationFile() {
     description: "Pays a creator their share of a campaign from a signed view count. Code fixes the amount and the recipient; the agent picks the route. Every payout is receipted on Hedera.",
     image: `${env.PUBLIC_URL}/assets/brand/lucel-logo.svg`,
     services: [
-      { name: "web", endpoint: `${env.PUBLIC_URL}/agent` },
+      { name: "web", endpoint: `${env.PUBLIC_URL}/` },
       { name: "ENS", endpoint: names.settler, version: "v1" },
     ],
     x402Support: true,

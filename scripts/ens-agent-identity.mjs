@@ -102,7 +102,7 @@ const calls = [
   ...(await declareHedera(`treasury.${root}`, keys.treasury)),
   call("setText", [dns(settler), `agent-registration[${e7930(BigInt(sepolia.id), registry)}][${agentId}]`, "1"]),
   call("setData", [dns(settler), "payment-preference", e7930(hederaChainId, usdcOnHedera)]),
-  call("setText", [dns(settler), "agent-endpoint[web]", `${publicUrl}/agent`]),
+  call("setText", [dns(settler), "agent-endpoint[web]", `${publicUrl}/`]),
 ];
 const r = await send(resolver, abi, "multicall", [calls]);
 console.log(`records: ${r.status} ${r.transactionHash} (${calls.length} writes on ${resolver}, consent until ${new Date(Number(expiresAt) * 1000).toISOString().slice(0, 10)})`);

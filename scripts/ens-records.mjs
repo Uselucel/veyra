@@ -37,7 +37,7 @@ const calls = [
   addr(`settler.${root}`, 60n, agent),
   text(`settler.${root}`, "description", "The Veyra settlement agent."),
   text(`settler.${root}`, "agent-context", "Pays a creator their share of a campaign from a signed view count. Code fixes the amount and the recipient; the agent picks the route. Every payout is receipted on Hedera."),
-  text(`settler.${root}`, "agent-endpoint[web]", `${publicUrl}/agent`),
+  text(`settler.${root}`, "agent-endpoint[web]", `${publicUrl}/`),
   text(`settler.${root}`, "url", publicUrl),
   addr(`treasury.${root}`, 60n, treasury),
   text(`treasury.${root}`, "description", "The float creator payouts leave from."),
