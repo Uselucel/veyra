@@ -14,7 +14,7 @@ Built at ETHGlobal Agentic Markets, 3 to 6 Dec 2026. Lucel is the existing produ
 
 ### Uniswap v4 (Unichain Sepolia)
 
-- Live quote: [`apps/server/src/uniswap.ts`](apps/server/src/uniswap.ts) lines 39 to 75 (`quoteUniswap`). It picks the deepest initialised pool through `StateView` (line 56), quotes with `V4Quoter.quoteExactInputSingle` (line 58), and measures slippage against the pool price after its fee. The quoter's nested ABI is at line 15.
+- Live quote: [`apps/server/src/uniswap.ts`](apps/server/src/uniswap.ts) lines 39 to 70 (`quoteUniswap`). It picks the deepest initialised pool through `StateView` (line 56), quotes with `V4Quoter.quoteExactInputSingle` (line 58), and measures slippage against the pool price after its fee. The quoter's nested ABI is at line 15.
 - Where the agent uses it: [`apps/server/src/chain.ts`](apps/server/src/chain.ts) line 70 offers the route when a creator's ENSIP-31 preference names an EVM chain, and `uniswapOption` (line 109) attaches the live quote.
 - Addresses come from env (`UNISWAP_V4_QUOTER`, `UNISWAP_V4_STATEVIEW`, `UNICHAIN_USDC`), declared in [`apps/server/src/env.ts`](apps/server/src/env.ts) line 39.
 - Not live: the swap itself. Paying the Uniswap route is refused with nothing spent ([`apps/server/src/runs.ts`](apps/server/src/runs.ts) line 56).
