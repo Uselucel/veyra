@@ -205,7 +205,7 @@ ENSIP-28 solves the open question from v0.1 about Hedera account ids not being a
 
 ### 5.4 Enhanced Access Control, the demo moment
 
-The creator delegates to `settler.veyra.eth` the right to edit exactly one record on their own name, the settlement status. On stage: show the delegation, run a payout, show the agent writing that record, then show it failing to write any other record. Ten seconds each way.
+The creator delegates to `settler.veyra.eth` the right to edit exactly one record on their own name, the settlement status (text record `veyra.status`, granted with `grantSetterRoles` on the name's resolver). On stage: show the delegation, run a payout, show the agent writing that record, then show it failing to write any other record. Ten seconds each way.
 
 This is the ENS prize and the security story in the same breath, and it is the only part of this build that no other team is likely to have.
 
