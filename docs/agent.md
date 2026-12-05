@@ -27,3 +27,7 @@ A failure is our own plumbing: an endpoint down or answering an error, a wallet 
 ## What it can never do
 
 Change the amount, change the recipient, call anything but the routes code offers, or act on text it read. Each of these has a test in `packages/agent/test` or `apps/server/test`.
+
+## Read your own result from the receipt
+
+A write can succeed while the node you ask next has not seen its block: minting a subname, the resolver step failed on a name that was already registered, the same thing that broke the first Uniswap balance read at the swap block. An agent acting without a person has to read what it did from the receipt, or retry against finality, rather than trust the next node it talks to (`scripts/ens-mint-timing.mjs`, `apps/server/src/guests.ts`).
