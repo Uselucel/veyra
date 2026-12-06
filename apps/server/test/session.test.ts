@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { privateKeyToAccount } from "viem/accounts";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { gate, startSession, readSession, walletMessage, checkWallet } from "../src/session";
 
 const app = new Hono();
@@ -45,7 +45,7 @@ describe("the gate", () => {
 });
 
 describe("wallet sign-in", () => {
-  const acct = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
+  const acct = privateKeyToAccount(generatePrivateKey());
   it("accepts the server's own message signed by that wallet, and nothing else", async () => {
     const message = walletMessage(acct.address);
     const signature = await acct.signMessage({ message });
