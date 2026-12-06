@@ -6,7 +6,7 @@ Veyra's agent settles one gig per run. Code owns the amount and the recipient. T
 
 | Step | What happens | Where |
 |---|---|---|
-| Buy the result | Pays Lucel 0.01 USDC over x402 for the signed result. Never above the per-read ceiling or what is left of the day's read budget. | `packages/x402/src/index.ts` (`createReader`) |
+| Buy the result | Pays Lucel 0.01 USDC over x402 for the signed result. Never above the per-read ceiling (0.01 USDC) or what is left of the day's read budget (10 USDC). | `packages/x402/src/index.ts` (`createReader`) |
 | Check it | The signature must recover to the address on `verifier.veyra.eth`, and the result must be inside the replay window. | `packages/core/src/sign.ts`, `packages/agent/src/engine.ts` (`settle`) |
 | Seen before? | The idempotency key is the campaign and the creator. A second run returns the first receipt and pays nothing. | `engine.ts`, the `payouts` primary key |
 | Work out the share | Views times rate over a thousand, times the share in basis points, in integer minor units. | `packages/core/src/share.ts` |

@@ -270,7 +270,7 @@ Every decision is written to HCS, not only every payment. Chose direct and why, 
 - Separate keys from anything Lucel uses. Separate database. A leak on one side must not reach the other.
 - Agent account and treasury account are different accounts, so a compromised agent cannot drain the float.
 - **One role, not one wallet.** `settler.veyra.eth` may call three routers and nothing else, by function selector. Everything else reverts at the contract, not in the prompt.
-- **Ceilings.** $250 per payout, $2,000 per day, a separate small ceiling for x402 reads. Caps are enforced in the guard and mirrored on chain.
+- **Ceilings.** $250 per payout, $2,000 per day, and for x402 reads $0.01 a read and $10 a day. Caps are enforced in the guard and mirrored on chain.
 - **Review window.** A payout above the per-payout ceiling is queued for 10 minutes and shows in the creator's Payouts tab with a Stop button. Silence after the window releases it. This is the on-chain review window the permissions track asks for, in a form a creator actually understands.
 - Public demo runs fixed fixtures only. No endpoint accepts an unsigned result. Rate limit per visitor, daily payout cap, replay mode when the cap is hit.
 - Receipt is written before a run reports success, so there is no state where money moved and nothing recorded it.
