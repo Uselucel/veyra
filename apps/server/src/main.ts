@@ -331,7 +331,30 @@ app.get("/.well-known/agent-registration.json", (c) => {
   c.header("Access-Control-Allow-Origin", "*");
   return c.json(chain.registrationFile());
 });
-app.get("/favicon.ico", (c) => c.body(null, 204));
+// Icons: the favicon at the root where browsers look first, and the manifest for installs and pinned tabs.
+app.get("/favicon.ico", (c) => {
+  const f = join(PUBLIC, "assets/brand/favicon.ico");
+  if (!existsSync(f)) return c.body(null, 204);
+  c.header("Cache-Control", "public, max-age=86400");
+  return c.body(readFileSync(f), 200, { "content-type": "image/x-icon" });
+});
+const manifest = JSON.stringify({
+  name: "Veyra",
+  short_name: "Veyra",
+  start_url: "/",
+  display: "standalone",
+  background_color: "#0B0A10",
+  theme_color: "#0B0A10",
+  icons: [
+    { src: "/assets/brand/veyra-icon-192.png", sizes: "192x192", type: "image/png" },
+    { src: "/assets/brand/veyra-icon-512.png", sizes: "512x512", type: "image/png" },
+    { src: "/assets/brand/veyra-icon.svg", sizes: "any", type: "image/svg+xml" },
+  ],
+});
+app.get("/manifest.webmanifest", (c) => {
+  c.header("Cache-Control", "public, max-age=3600");
+  return c.body(manifest, 200, { "content-type": "application/manifest+json" });
+});
 app.get("/robots.txt", (c) => c.text("User-agent: *\nAllow: /\n"));
 app.get("/", page);
 app.get("/whitepaper", (c) => {
