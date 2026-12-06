@@ -157,6 +157,7 @@
       else { a.removeAttribute("href"); a.removeAttribute("title"); }
     }
     $("#dline").textContent = dateLine();
+    $("#claimbar").hidden = !(w.address && !isEns(w.label));
     go(viewFor(location.pathname) ?? "payouts", "replace");
     refresh();
   }
@@ -184,6 +185,47 @@
       enter({ label: r.who.label, name: r.who.name, address: r.who.address });
     } catch {
       hint.textContent = "The wallet did not sign in.";
+    }
+  }
+
+  // A signed-in wallet with no name claims one: the server points a ready veyra.eth name at the wallet, then the
+  // wallet is asked to set it as its primary name (the reverse record only the wallet itself can write).
+  const REVERSE_REGISTRAR = "0xA0a1AbcDAe1a2a4A2EF8e9113Ff0e02DD81DC0C6";
+  const setNameData = (name) => {
+    const bytes = new TextEncoder().encode(name);
+    const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const word = (n) => n.toString(16).padStart(64, "0");
+    return "0xc47f0027" + word(32) + word(bytes.length) + hex.padEnd(Math.ceil(hex.length / 64) * 64 || 64, "0");
+  };
+  async function setPrimary(name, addr) {
+    if (!window.ethereum) return "Your name is set. No wallet was found to set it as your primary name.";
+    try {
+      await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0xaa36a7" }] });
+      await window.ethereum.request({ method: "eth_sendTransaction", params: [{ from: addr, to: REVERSE_REGISTRAR, data: setNameData(name) }] });
+      return `${name} is yours and is set as this wallet's primary name.`;
+    } catch {
+      return `${name} points at your wallet. Setting it as your primary name was skipped; it needs a little Sepolia ETH.`;
+    }
+  }
+  async function claimName(e) {
+    e.preventDefault();
+    const hint = $("#cb-hint"), go = $("#cb-go");
+    const first = $("#cb-first").value.trim();
+    if (!first) { hint.textContent = "Type your first name."; return; }
+    go.disabled = true;
+    hint.textContent = "Pointing a name at your wallet on Sepolia. This takes a few seconds.";
+    const ctl = new AbortController();
+    const stop = setTimeout(() => ctl.abort(), 90_000);
+    try {
+      const r = await api("/session/name", { method: "POST", body: JSON.stringify({ first }), signal: ctl.signal });
+      const addr = who.address;
+      enter({ label: r.who.label, name: r.who.name, address: r.who.address });
+      toast(await setPrimary(r.who.label, addr));
+    } catch (err) {
+      hint.textContent = err.name === "AbortError" ? "Sepolia took too long to answer. You are still on your address; try again." : err.message;
+    } finally {
+      clearTimeout(stop);
+      go.disabled = false;
     }
   }
 
@@ -1330,6 +1372,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     $("#connect").addEventListener("click", connect);
+    $("#claimbar").addEventListener("submit", claimName);
     $("#guest").addEventListener("click", () => gpanel("name"));
     wireGuest();
     $("#leave").addEventListener("click", leave);

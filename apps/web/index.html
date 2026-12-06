@@ -131,6 +131,13 @@
   </aside>
 
   <main>
+    <form class="claimbar" id="claimbar" hidden novalidate>
+      <span class="cbt">Claim your name under veyra.eth</span>
+      <label class="sr" for="cb-first">First name</label>
+      <input class="gin" id="cb-first" autocomplete="given-name" maxlength="24" placeholder="First name">
+      <button class="btn ghost" id="cb-go" type="submit">Claim</button>
+      <span class="cbs" id="cb-hint" role="status"></span>
+    </form>
     <header class="ph">
       <div><div class="dline" id="dline"></div><h1 id="ttl"></h1><p class="sub" id="sub"></p></div>
       <div class="right">

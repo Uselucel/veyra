@@ -424,13 +424,52 @@ export async function ensureGuest(name: string): Promise<void> {
 export async function claim(name: string): Promise<{ name: string; label: string; seed: string } | null> {
   const [row] = await q<{ name: string; label: string; seed: string }>("update guest_names set status = 'claimed', claimed_at = now() where name = $1 and status = 'ready' returning name, label, seed", [name]);
   if (!row) return null;
+  await seedClaimed(row);
+  return row;
+}
+
+// A signed-in wallet takes a ready pool name: the name's addr records (ENSIP-9 coin 60 and the ENSIP-11 coin
+// type for Sepolia) are set to the wallet in one transaction. Nothing is minted. If the write fails the name
+// goes back to the pool and the wallet stays on its address.
+const SEPOLIA_COIN = 0x80000000n | 11155111n;
+export async function claimForWallet(first: string, address: Address): Promise<{ name: string; label: string; tx: Hex }> {
+  if (!guestsReady()) throw new Error("Names are not set up on this server.");
+  const label = cleanLabel(first);
+  if (!label) throw new Error("Type a first name, letters only.");
+  const pick = (await findReady(label)) ?? (await readyNames(1))[0]?.name;
+  if (!pick) throw new Error("No names are ready right now. Try again in a few minutes.");
+  const [row] = await q<{ name: string; label: string; seed: string }>("update guest_names set status = 'claimed', claimed_at = now(), wallet = $2 where name = $1 and status = 'ready' returning name, label, seed", [pick, address]);
+  if (!row) throw new Error("Someone just took that name. Try again.");
+  try {
+    const dns = dnsEncode(row.name);
+    const call = (functionName: string, args: readonly unknown[]) => encodeFunctionData({ abi: RESOLVER, functionName, args } as never);
+    const account = minter();
+    const wallet = createWalletClient({ account, chain: sepolia, transport: http(env.SEPOLIA_RPC_URL, { timeout: 20_000 }) });
+    const { request } = await pub.simulateContract({ account, address: env.GUEST_RESOLVER as Address, abi: RESOLVER, functionName: "multicall", args: [[call("setAddress", [dns, 60n, address]), call("setAddress", [dns, SEPOLIA_COIN, address])]] } as never);
+    const tx = await wallet.writeContract(request as never);
+    const r = await pub.waitForTransactionReceipt({ hash: tx, timeout: 75_000 });
+    if (r.status !== "success") throw new Error("The record write was reverted on chain.");
+    await seedClaimed(row).catch(() => null);
+    return { name: row.name, label: row.label, tx };
+  } catch (e) {
+    await q("update guest_names set status = 'ready', claimed_at = null, wallet = null where name = $1", [row.name]).catch(() => null);
+    const err = e as { shortMessage?: string; message?: string };
+    throw new Error(`The name could not be pointed at your wallet: ${err.shortMessage ?? String(err.message ?? e).split("\n")[0]}`, { cause: e });
+  }
+}
+
+export async function nameForWallet(address: string): Promise<{ name: string; label: string } | null> {
+  const [row] = await q<{ name: string; label: string }>("select name, label from guest_names where wallet = $1 and status = 'claimed'", [address]);
+  return row ?? null;
+}
+
+async function seedClaimed(row: { name: string }) {
   writeFixtures(row.name);
   const set = guestSet(row.name);
   for (const g of set) await insertGig(g);
   ensuring.add(row.name);
   void settleInTurn([...set.filter((g) => g.role === "pending"), ...set.filter((g) => g.role === "completed")], () => {}).finally(() => ensuring.delete(row.name));
   topUpSoon();
-  return row;
 }
 
 export async function findReady(label: string) {

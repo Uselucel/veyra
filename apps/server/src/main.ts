@@ -72,7 +72,7 @@ agent.get("/state", async (c) => {
   const L = chain.limits;
   // Whose gigs these are comes from the session, never from the request.
   const who = readSession(c);
-  const me = who?.kind === "guest" ? who.label : "";
+  const me = who && ENS_NAME.test(who.label) ? who.label : "";
   // A guest's name is topped up to the full set before its gigs are read, so no guest lands on a short page.
   if (ENS_NAME.test(me) && me.endsWith(`.${env.ENS_ROOT}`)) await guests.ensureGuest(me).catch(() => null);
   const gigs = await loadGigs(ENS_NAME.test(me) ? me : undefined).catch(() => []);
@@ -300,9 +300,29 @@ agent.post("/session/wallet", async (c) => {
   if (typeof address !== "string" || typeof message !== "string" || typeof signature !== "string") return c.json({ error: "The wallet did not sign in." }, 400);
   const a = await checkWallet(address, message, signature);
   if (!a) return c.json({ error: "That signature did not check out. Try again." }, 401);
-  const who = { kind: "wallet" as const, label: `${a.slice(0, 8)}…${a.slice(-6)}`, name: "Your wallet", address: a };
+  // A wallet that already took a veyra.eth name signs back in as that name.
+  const held = await guests.nameForWallet(a).catch(() => null);
+  const who = held
+    ? { kind: "wallet" as const, label: held.name, name: titleCase(held.label), address: a }
+    : { kind: "wallet" as const, label: `${a.slice(0, 8)}…${a.slice(-6)}`, name: "Your wallet", address: a };
   startSession(c, who);
   return c.json({ who });
+});
+// A signed-in wallet with no name takes one from the pool; its addr records are set to the wallet.
+agent.post("/session/name", async (c) => {
+  const who = readSession(c);
+  if (who?.kind !== "wallet") return c.json({ error: "Sign in with a wallet first." }, 403);
+  if (ENS_NAME.test(who.label)) return c.json({ error: "This wallet already has a name." }, 409);
+  if (!guestLimit(visitor(c))) return c.json({ error: "Too many tries from here. Try again in a few minutes." }, 429);
+  const first = onlyKey(await c.req.json().catch(() => null), "first");
+  try {
+    const got = await guests.claimForWallet(first ?? "", who.address as `0x${string}`);
+    const next = { kind: "wallet" as const, label: got.name, name: titleCase(got.label), address: who.address };
+    startSession(c, next);
+    return c.json({ who: next, tx: got.tx });
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : "The name could not be set." }, 502);
+  }
 });
 agent.post("/session/end", (c) => { endSession(c); return c.json({ ok: true }); });
 
