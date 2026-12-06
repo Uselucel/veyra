@@ -428,7 +428,8 @@
       open: all.filter((g) => g.state === "open" && g.stage !== "collecting"),
       collecting: all.filter((g) => g.state === "open" && g.stage === "collecting"),
       pending: (state?.payouts ?? []).filter((x) => x.status === "queued"),
-      completed: [...all.filter((g) => g.state === "completed"), ...own],
+      // A payout waiting in review is Pending, not Completed, even though its gig has closed.
+      completed: [...all.filter((g) => g.state === "completed" && payoutFor(g)?.status !== "queued"), ...own],
     };
   };
   // Display only, same floor maths as compute_share; a payout always uses the signed result.
@@ -459,8 +460,14 @@
     const t = TITLES[view];
     if (view === "payouts") {
       $("#ttl").textContent = t;
-      const w = g.waiting;
-      $("#sub").textContent = live && !live.done ? "The agent is settling a gig now" : w ? `${w === 1 ? "One gig" : w + " gigs"} waiting on verification` : "Every gig is settled";
+      // What is true of the gigs on screen, counted the same way as the tabs.
+      const parts = [
+        g.activeCount && `${g.activeCount} tracked`,
+        g.open.length && `${g.open.length} ready to settle`,
+        g.pending.length && `${g.pending.length} in review`,
+        g.completed.length && `${g.completed.length} settled`,
+      ].filter(Boolean);
+      $("#sub").textContent = live && !live.done ? "The agent is settling a gig now" : parts.length ? parts.join(", ") : "No gigs yet";
     } else {
       $("#ttl").textContent = t[0];
       $("#sub").textContent = t[1];
