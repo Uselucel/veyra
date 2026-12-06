@@ -27,7 +27,7 @@ import { createAccountFor, makeClient, accountForEvm, isAssociated, entityToEvm,
 import { dnsEncode } from "@veyra/ens";
 import { env, names } from "./env";
 import { q, pool } from "./db";
-import { guestSet, poolFixture, type GuestGig } from "./demo-pool";
+import { guestSet, guestBatch, poolFixture, type GuestGig } from "./demo-pool";
 import { startRun, waitSettled } from "./runs";
 import { settlerAddress, STATUS_KEY } from "./ens-status";
 
@@ -146,10 +146,10 @@ async function readPreference(name: string): Promise<Hex | null> {
   }
 }
 
-function writeFixtures(name: string) {
+function writeFixtures(name: string, gigs: GuestGig[] = guestSet(name)) {
   if (!env.FIXTURES_DIR) return;
   mkdirSync(env.FIXTURES_DIR, { recursive: true });
-  for (const g of guestSet(name)) {
+  for (const g of gigs) {
     const file = join(env.FIXTURES_DIR, `${g.campaignId}.json`);
     if (!existsSync(file)) writeFileSync(file, JSON.stringify(poolFixture(g), null, 2) + "\n");
   }
@@ -376,6 +376,48 @@ export async function seedReady(log: (s: string) => void = () => {}) {
   for (const r of rows) await seedGuest(r.name, (s) => log(`${r.name} ${s}`));
 }
 
+// Brings a claimed name up to the full set, whatever it already has: names claimed before the full set
+// existed get the missing gigs, and a guest who has settled everything gets a fresh batch with their history
+// kept. Gigs are written before this returns; settling the review and completed ones runs behind it, one
+// name at a time, so a reload every few seconds starts nothing twice.
+const ensuring = new Set<string>();
+export async function ensureGuest(name: string): Promise<void> {
+  if (!pool || ensuring.has(name)) return;
+  const [row] = await q<{ status: string }>("select status from guest_names where name = $1", [name]);
+  if (row?.status !== "claimed") return;
+  ensuring.add(name);
+  try {
+    // Gigs paid before guest gigs moved to Completed on their own.
+    await q(
+      "update gigs g set state = 'completed', stage = null, run_id = p.run_id from payouts p where g.creator_ens = $1 and g.state <> 'completed' and p.campaign_id = g.campaign_id and p.status in ('paid','queued')",
+      [name],
+    );
+    const set = guestSet(name);
+    writeFixtures(name, set);
+    for (const g of set) await insertGig(g);
+    let run = [...set.filter((g) => g.role === "pending"), ...set.filter((g) => g.role === "completed")];
+    const [left] = await q<{ n: number }>("select count(*)::int as n from gigs where creator_ens = $1 and state in ('active','open')", [name]);
+    if (!left?.n) {
+      const label = name.split(".")[0]!;
+      const [have] = await q<{ n: number }>("select count(*)::int as n from gigs where creator_ens = $1 and id like $2", [name, `gig_g_${label}_b%_a`]);
+      const batch = guestBatch(name, (have?.n ?? 0) + 1);
+      writeFixtures(name, batch);
+      for (const g of batch) await insertGig(g);
+      run = batch.filter((g) => g.role === "pending");
+    }
+    const todo: GuestGig[] = [];
+    for (const g of run) {
+      const [s] = await q<{ state: string }>("select state from gigs where id = $1", [g.id]);
+      if (s && s.state !== "completed") todo.push(g);
+    }
+    if (!todo.length) { ensuring.delete(name); return; }
+    void settleInTurn(todo, () => {}).finally(() => ensuring.delete(name));
+  } catch (e) {
+    ensuring.delete(name);
+    throw e;
+  }
+}
+
 // Takes a ready name for one visitor and gives it its gigs. Null if someone else took it first. The gigs are
 // written before this returns; the over-ceiling one is settled now so its review window is open while they
 // look, and the completed pair is settled here too if minting did not get to it.
@@ -385,7 +427,8 @@ export async function claim(name: string): Promise<{ name: string; label: string
   writeFixtures(row.name);
   const set = guestSet(row.name);
   for (const g of set) await insertGig(g);
-  void settleInTurn([...set.filter((g) => g.role === "pending"), ...set.filter((g) => g.role === "completed")], () => {});
+  ensuring.add(row.name);
+  void settleInTurn([...set.filter((g) => g.role === "pending"), ...set.filter((g) => g.role === "completed")], () => {}).finally(() => ensuring.delete(row.name));
   topUpSoon();
   return row;
 }

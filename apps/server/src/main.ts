@@ -68,6 +68,8 @@ agent.get("/state", async (c) => {
   const id = await identity();
   const L = chain.limits;
   const me = (c.req.query("me") ?? "").toLowerCase();
+  // A guest's name is topped up to the full set before its gigs are read, so no guest lands on a short page.
+  if (ENS_NAME.test(me) && me.endsWith(`.${env.ENS_ROOT}`)) await guests.ensureGuest(me).catch(() => null);
   const gigs = await loadGigs(ENS_NAME.test(me) ? me : undefined).catch(() => []);
   // A guest's own name is not among the demo creators, so its account is looked up here.
   const creators = (id as { creators?: Record<string, string | null> }).creators ?? {};

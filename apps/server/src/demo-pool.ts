@@ -241,3 +241,32 @@ export function guestSet(name: string): GuestGig[] {
   });
   return [active, ...open, pending, ...completed];
 }
+
+// A fresh batch for a guest who has settled everything: one tracked post, four open and one for review, the
+// same shape as the first set. Their completed history stays. Batch 1 and up; batch 0 is guestSet.
+export function guestBatch(name: string, k: number): GuestGig[] {
+  if (!Number.isInteger(k) || k < 1 || k > 99) throw new Error("guest batches run from 1 to 99");
+  const label = name.split(".")[0]!;
+  let h = 0;
+  for (const ch of label) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+  const platforms: Platform[] = ["x", "instagram", "youtube", "tiktok"];
+  const pre = `${label}_b${k}`;
+  const base = { creator: name, shareBps: 7000, post: null };
+  const active: GuestGig = {
+    ...base, id: `gig_g_${pre}_a`, campaignId: `cmp_g_${pre}_a`, brand: "ETHGlobal", title: "ETHGlobal post", platform: "x",
+    state: "active", stage: null, views: 18_000 + Math.floor(mix(h + k, 7) * 900), rateMinor: 50_000, closes: null, sort: k * 100, role: "active", post: TRACKED_POST,
+  };
+  const open: GuestGig[] = [1, 2, 3, 4].map((n) => {
+    const [brand, title] = BRANDS[(h + k * 4 + n) % BRANDS.length]!;
+    return {
+      ...base, id: `gig_g_${pre}_${n}`, campaignId: `cmp_g_${pre}_${n}`, brand, title, platform: platforms[(h + n) % 4]!,
+      state: "open", stage: "ready", views: 500 + Math.floor(mix(h + k, n) * 500), rateMinor: 1_000_000, closes: "closed today", sort: k * 100 + n, role: "open",
+    };
+  });
+  const [pb, pt] = BRANDS[(h + k + 8) % BRANDS.length]!;
+  const pending: GuestGig = {
+    ...base, id: `gig_g_${pre}_p`, campaignId: `cmp_g_${pre}_p`, brand: pb, title: pt, platform: platforms[(h + k + 1) % 4]!,
+    state: "open", stage: "ready", views: 500_000, rateMinor: 1_000_000, closes: "closed today", sort: k * 100 + 10, role: "pending",
+  };
+  return [active, ...open, pending];
+}

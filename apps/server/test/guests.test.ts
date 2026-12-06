@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanLabel, avatarSeed } from "../src/guests";
-import { guestGig, guestSet, poolShareMinor } from "../src/demo-pool";
+import { guestGig, guestSet, guestBatch, poolShareMinor } from "../src/demo-pool";
 
 describe("guest names", () => {
   it("keeps letters only, lower case, 2 to 16 of them", () => {
@@ -34,5 +34,17 @@ describe("guest names", () => {
     for (const g of set.filter((g) => g.role !== "pending")) expect(poolShareMinor(g)).toBeLessThan(1_000_000n);
     expect(new Set(set.filter((g) => g.role === "open").map((g) => g.platform)).size).toBe(4);
     expect(guestSet("lena.veyra.eth")).toEqual(set);
+  });
+
+  it("gives a guest who settled everything a fresh batch with new ids", () => {
+    const first = new Set(guestSet("lena.veyra.eth").map((g) => g.id));
+    const b1 = guestBatch("lena.veyra.eth", 1);
+    const b2 = guestBatch("lena.veyra.eth", 2);
+    expect(b1.map((g) => g.role)).toEqual(["active", "open", "open", "open", "open", "pending"]);
+    for (const g of [...b1, ...b2]) expect(first.has(g.id)).toBe(false);
+    expect(new Set([...b1, ...b2].map((g) => g.campaignId)).size).toBe(12);
+    expect(b1.every((g) => g.creator === "lena.veyra.eth")).toBe(true);
+    // A label ending in a digit cannot collide with another name's batch.
+    expect(guestBatch("maya.veyra.eth", 2)[0]!.id).not.toBe(guestSet("maya2.veyra.eth")[0]!.id);
   });
 });
