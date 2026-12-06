@@ -63,7 +63,7 @@
     return `${p.weekday}, ${p.day} ${p.month}`;
   };
 
-  let state = null, view = "payouts", tab = "active", unit = "crypto", who = null;
+  let state = null, view = "payouts", tab = "active", tabPicked = false, unit = "crypto", who = null;
   // The run being watched live on the Active tab.
   let live = null;
   const runCache = new Map();
@@ -163,7 +163,7 @@
   function leave() {
     sessionStorage.removeItem("veyra.who");
     history.replaceState(null, "", "/");
-    who = null;
+    who = null; tabPicked = false; tab = "active";
     $("#app").hidden = true;
     $("#gate").hidden = false;
   }
@@ -675,6 +675,8 @@
 
   function renderPayouts() {
     const g = groups();
+    // A new guest has nothing running yet, so open on the gigs they can settle.
+    if (!tabPicked && tab === "active" && !g.active.length && !live && g.open.length) tab = "open";
     $("#n-active").textContent = g.activeCount;
     $("#n-open").textContent = g.open.length;
     $("#n-pending").textContent = g.pending.length + g.collecting.length;
@@ -1321,7 +1323,7 @@
       e.preventDefault();
       go(a.getAttribute("data-view"));
     }));
-    $$(".tab").forEach((b) => b.addEventListener("click", () => { tab = b.getAttribute("data-tab"); render(); }));
+    $$(".tab").forEach((b) => b.addEventListener("click", () => { tab = b.getAttribute("data-tab"); tabPicked = true; render(); }));
     $$(".wsw button").forEach((b) => b.addEventListener("click", () => { unit = b.getAttribute("data-unit"); render(); }));
     $("#m-close").addEventListener("click", closeModal);
     $("#modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeModal(); });
