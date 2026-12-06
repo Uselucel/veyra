@@ -19,7 +19,7 @@ export const DEFAULT_LIMITS: Limits = {
   replayWindowSec: 15 * 60,
   reviewWindowSec: 10 * 60,
   perReadMinor: 10_000n,
-  readsPerDayMinor: 1_000_000n,
+  readsPerDayMinor: 10_000_000n,
 };
 
 export type PaymentCheck = {
