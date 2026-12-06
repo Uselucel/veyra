@@ -329,7 +329,7 @@ export function topUpSoon() {
 }
 
 export async function readyNames(limit = 24) {
-  return q<{ name: string; label: string; seed: string }>("select name, label, seed from guest_names where status = 'ready' order by ready_at, name limit $1", [limit]);
+  return q<{ name: string; label: string; seed: string }>("select name, label, seed from guest_names where status = 'ready' order by (label ~ '[0-9]'), ready_at, name limit $1", [limit]);
 }
 
 const insertGig = (g: ReturnType<typeof guestGig>) =>
