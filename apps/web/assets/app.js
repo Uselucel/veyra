@@ -200,12 +200,23 @@
   }
   function showPick(names, typed) {
     peeps(names);
-    $("#g-pick-hint").textContent = names.length ? "" : "No ready names right now. Mint your own below.";
-    $("#g-pick-sub").textContent = typed ? `No ready name is ${typed}.veyra.eth. Pick one of these, or mint it for yourself.` : "Pick one of these ready names.";
-    $("#g-own").textContent = `Mint ${typed}.veyra.eth instead, about a minute`;
-    $("#g-own").hidden = !typed;
+    $("#g-pick-hint").textContent = names.length ? "" : "No ready names right now. Mint your own above.";
+    $$(".g-typed").forEach((b) => { b.textContent = `${typed}.veyra.eth`; });
+    $(".phrow").hidden = $("#g-pick-sub").hidden = !typed;
     gpanel("pick");
+    fitPeeps();
   }
+  // The grid scrolls inside a height that holds whole rows only, so no card is cut in half at rest.
+  function fitPeeps() {
+    const grid = $("#g-peeps"), box = $("#g-scroll");
+    const first = grid.querySelector(".peep");
+    if (!first) { box.style.maxHeight = ""; return; }
+    const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+    const row = first.getBoundingClientRect().height;
+    const rows = Math.max(1, Math.min(2, Math.floor((innerHeight * 0.5) / (row + gap))));
+    box.style.maxHeight = `${Math.round(rows * (row + gap) + 6)}px`;
+  }
+  addEventListener("resize", () => { if (!$("#g-pick").hidden) fitPeeps(); });
 
   function wireGuest() {
     $$("[data-back]").forEach((b) => b.addEventListener("click", () => gpanel(b.getAttribute("data-back"))));
@@ -239,6 +250,8 @@
       try {
         const r = await api("/guest/claim", { method: "POST", body: JSON.stringify({ name: gpick.name }) });
         asGuest(r.claimed);
+        const wanted = gtyped && `${gtyped}.veyra.eth`;
+        if (wanted && wanted !== r.claimed.name) toast(`You are ${r.claimed.name}. ${wanted} was not ready.`, "Mint it instead", () => { $("#gate").hidden = false; $("#app").hidden = true; startMint(); });
       } catch (err) {
         const fresh = await api("/guest/pool").catch(() => ({ names: [] }));
         peeps(fresh.names);
@@ -250,8 +263,6 @@
       const fresh = await api("/guest/pool").catch(() => ({ names: [] }));
       showPick(fresh.names, gtyped);
     });
-        const wanted = gtyped && `${gtyped}.veyra.eth`;
-        if (wanted && wanted !== r.claimed.name) toast(`You are ${r.claimed.name}. ${wanted} was not ready.`, "Mint it instead", () => { $("#gate").hidden = false; $("#app").hidden = true; startMint(); });
     $("#g-mint-go").addEventListener("click", async () => {
       if (!gmint) return;
       try {
@@ -324,17 +335,6 @@
     poll();
   }
 
-  // Each screen is a real path. "push" adds a history entry, "replace" corrects the address, "pop" is
-  // the browser's own back or forward, which has already moved the address.
-  function go(v, how = "push") {
-    if (!VIEWS.includes(v)) v = "payouts";
-    view = v;
-    const path = "/" + v;
-    if (how !== "pop" && location.pathname !== path) history[how === "replace" ? "replaceState" : "pushState"]({ view: v }, "", path);
-    $$("nav a[data-view]").forEach((b) => (b.getAttribute("data-view") === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
-    $$("[data-screen]").forEach((s) => (s.hidden = s.getAttribute("data-screen") !== v));
-    window.scrollTo({ top: 0 });
-    render();
   // A short note that dismisses itself and blocks nothing, with at most one action.
   let toastTimer = null;
   function toast(text, action, onAction) {
@@ -352,6 +352,17 @@
     toastTimer = setTimeout(() => t.classList.toggle("on", false), 8000);
   }
 
+  // Each screen is a real path. "push" adds a history entry, "replace" corrects the address, "pop" is
+  // the browser's own back or forward, which has already moved the address.
+  function go(v, how = "push") {
+    if (!VIEWS.includes(v)) v = "payouts";
+    view = v;
+    const path = "/" + v;
+    if (how !== "pop" && location.pathname !== path) history[how === "replace" ? "replaceState" : "pushState"]({ view: v }, "", path);
+    $$("nav a[data-view]").forEach((b) => (b.getAttribute("data-view") === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+    $$("[data-screen]").forEach((s) => (s.hidden = s.getAttribute("data-screen") !== v));
+    window.scrollTo({ top: 0 });
+    render();
   }
 
   async function refresh() {

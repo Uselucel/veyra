@@ -77,13 +77,17 @@
     <p class="gstatus" id="g-name-hint" role="status"></p>
    </form>
    <div id="g-pick" hidden>
-    <button class="gback" type="button" data-back="name"><i data-lucide="arrow-left"></i>Back</button>
-    <h2>Pick your name</h2>
-    <p class="gsub2" id="g-pick-sub"></p>
-    <div class="peeps" id="g-peeps" role="radiogroup" aria-label="Ready names"></div>
+    <div class="prail"><span class="done">Guest</span><i></i><span class="on" aria-current="step">Your creator profile</span><i></i><span>Dashboard</span></div>
+    <h2 class="pttl">Your creator profile</h2>
+    <p class="plead">Your name and your face on Veyra. The name is where your payouts land.</p>
+    <div class="phrow">
+     <button class="pmint" id="g-own" type="button">Mint <b class="g-typed"></b><span class="go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>
+     <span class="palt">Or choose one that is ready</span>
+    </div>
+    <p class="pnote" id="g-pick-sub">Minting <b class="g-typed"></b> takes about a minute. The names below are already minted and open instantly.</p>
+    <div class="pscroll" id="g-scroll"><div class="peeps" id="g-peeps" role="radiogroup" aria-label="Ready names"></div></div>
     <p class="gnote">These are subnames of veyra.eth on Sepolia, created for the demo.</p>
     <button class="btn pri gfull" id="g-go" type="button" disabled>Continue</button>
-    <button class="glink" id="g-own" type="button"></button>
     <p class="gstatus" id="g-pick-hint" role="status"></p>
    </div>
    <div id="g-mint" hidden>
