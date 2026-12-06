@@ -191,7 +191,11 @@
     if (which !== "mint") { clearInterval(gtimer); clearInterval(gclock); gtimer = gclock = null; }
     if (which === "name") setTimeout(() => $("#g-first").focus(), 0);
   }
-  const asGuest = (c) => enter({ label: c.name, name: c.first, guest: true });
+  // A new guest's over-ceiling payout queues a few seconds after the claim; read again until it shows.
+  const asGuest = (c) => {
+    enter({ label: c.name, name: c.first, guest: true });
+    for (let i = 1; i <= 10; i++) setTimeout(() => { if (who?.label === c.name && !(live && !live.done) && !groups().pending.length) refresh(); }, i * 3000);
+  };
 
   function peeps(names) {
     const grid = $("#g-peeps");
