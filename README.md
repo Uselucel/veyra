@@ -69,4 +69,11 @@ All testnet. Send to these to keep the demo running.
 - Agent wallet `0.0.11718533`, EVM alias `0xde1817ba97ddb408676ffe7c6aa62a9e1c7c7459`. Pays for each signed result it reads and each route call, in USDC. Same two faucets.
 - Unichain Sepolia treasury `0x92878adCa52003EC8e9e88ad51D6F4aa00de0022`. Pays the Uniswap swap and gas. ETH from Sepolia over [Superbridge](https://superbridge.app/unichain-sepolia) or a faucet on the [Unichain faucet list](https://docs.unichain.org/docs/tools/faucets), USDC from the [Circle faucet](https://faucet.circle.com/) (Unichain Sepolia).
 
+## What happens next
+
+- Veyra runs on testnet today, with real transactions on Hedera and Unichain.
+- Next is running it against real payout volume from Lucel, with the rules and the daily ceiling unchanged.
+- After that it goes into Lucel itself as the settlement layer behind every creator payout on mainnet.
+- Lucel is the infrastructure for influence. Veyra is how the money moves through it.
+
 MIT licensed.
