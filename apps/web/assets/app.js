@@ -102,6 +102,14 @@
     return seeds.get(handle);
   };
   const avatar = (img, handle) => { img.alt = ""; avatarSeed(handle).then((s) => { img.src = `/agent/avatar/${s}.svg`; }); return img; };
+  // Brands get a generated mark seeded on the brand name, on the same palette as the faces.
+  const brandMark = (brand, size) => {
+    const i = el("img", "bmark");
+    i.alt = "";
+    i.width = i.height = size;
+    avatarSeed("brand:" + brand).then((s) => { i.src = `/agent/mark/${s}.svg`; });
+    return i;
+  };
   const avatarImg = (handle, size) => { const i = el("img", "av"); i.width = size; i.height = size; return avatar(i, handle); };
   const PLATFORMS = { x: "X", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok" };
   const lead = (handle, platform) => {
@@ -547,8 +555,8 @@
     ch.append(chip("n", "eye"), el("h2", null, "Tracked post"), r);
     card.append(ch);
     const body = el("div", "post");
-    const pav = el("span", "pav");
-    if (post?.platform === "x") pav.append(icon("m-x")); else pav.textContent = g.brand.slice(0, 1);
+    const pav = post?.platform === "x" ? el("span", "pav") : brandMark(g.brand, 40);
+    if (post?.platform === "x") pav.append(icon("m-x"));
     const main = el("div");
     main.style.minWidth = "0";
     const h = el("div", "h2");
