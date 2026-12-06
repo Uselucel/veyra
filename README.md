@@ -61,4 +61,12 @@ Twelve unpaid gigs, one payout per Settle press. To top it back up on the server
 cd ~/veyra-app && FIXTURES_DIR=~/veyra-data/fixtures node seed-pool.mjs 12
 ```
 
+## Funding
+
+All testnet. Send to these to keep the demo running.
+
+- Hedera treasury `0.0.11718537`, EVM alias `0x2d021e6b5816b766e9d0c96a827fe6794badd601`. Pays creators in USDC (`0.0.429274`) and pays for each guest account it creates. HBAR from the [Hedera portal faucet](https://portal.hedera.com/faucet), testnet USDC from the [Circle faucet](https://faucet.circle.com/) (Hedera Testnet).
+- Agent wallet `0.0.11718533`, EVM alias `0xde1817ba97ddb408676ffe7c6aa62a9e1c7c7459`. Pays for each signed result it reads and each route call, in USDC. Same two faucets.
+- Unichain Sepolia treasury `0x92878adCa52003EC8e9e88ad51D6F4aa00de0022`. Pays the Uniswap swap and gas. ETH from Sepolia over [Superbridge](https://superbridge.app/unichain-sepolia) or a faucet on the [Unichain faucet list](https://docs.unichain.org/docs/tools/faucets), USDC from the [Circle faucet](https://faucet.circle.com/) (Unichain Sepolia).
+
 MIT licensed.
