@@ -80,9 +80,17 @@ agent.get("/state", async (c) => {
     : [];
   const refusals = pool
     ? await q(
+        // Why the agent said no: a rule doing its job. Not the demo's own setup: runs that seed a guest's
+        // settled and review gigs, a held 350 USDC payout the testnet treasury cannot cover, or a read budget
+        // spent filling the demo.
         `select kind, summary, created_at from (
-           select distinct on (kind, summary) kind, summary, created_at, id from decisions
-           where kind in ('refused','injection_ignored','replayed','stopped') order by kind, summary, id desc
+           select distinct on (d.kind, d.summary) d.kind, d.summary, d.created_at, d.id
+             from decisions d left join runs r on r.id = d.run_id
+            where d.kind in ('refused','injection_ignored','replayed','stopped')
+              and coalesce(r.campaign_id, '') !~ '^cmp_g_.+_(c[0-9]+|p)$'
+              and d.summary not like 'Transfer failed%'
+              and d.summary not like 'Today''s read ceiling is used up%'
+            order by d.kind, d.summary, d.id desc
          ) d order by id desc limit 5`,
       ).catch(() => [])
     : [];
