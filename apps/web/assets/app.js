@@ -85,7 +85,7 @@
     }
     return seeds.get(handle);
   };
-  const avatar = (img, handle) => { img.alt = ""; avatarSeed(handle).then((s) => { img.src = `https://lucel.co/api/avatar/${s}.svg`; }); return img; };
+  const avatar = (img, handle) => { img.alt = ""; avatarSeed(handle).then((s) => { img.src = `/agent/avatar/${s}.svg`; }); return img; };
   const avatarImg = (handle, size) => { const i = el("img", "av"); i.width = size; i.height = size; return avatar(i, handle); };
   const PLATFORMS = { x: "X", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok" };
   const lead = (handle, platform) => {
