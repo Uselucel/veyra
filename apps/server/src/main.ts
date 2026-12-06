@@ -74,7 +74,7 @@ agent.get("/state", async (c) => {
   const mine = ENS_NAME.test(me) && !(me in creators) ? { ...id, creators: { ...creators, [me]: await guestAccount(me) } } : id;
   const runIds = gigs.map((g) => g.run_id).filter((x): x is string => Boolean(x));
   const payouts = pool
-    ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, out_token_id, out_amount_minor::text, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts where run_id = any($1) or status = 'queued' order by created_at desc", [runIds]).catch(() => [])
+    ? await q("select idempotency_key, campaign_id, creator_ens, recipient, amount_minor::text, route, status, release_at, transfer_tx, swap_tx, out_token_id, out_amount_minor::text, receipt_topic, receipt_seq, views, rate_minor, share_bps, created_at, paid_at, run_id from payouts where run_id = any($1) or (status = 'queued' and campaign_id = any($2)) order by created_at desc", [runIds, gigs.map((g) => g.campaign_id)]).catch(() => [])
     : [];
   const refusals = pool
     ? await q(

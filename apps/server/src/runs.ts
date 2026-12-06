@@ -24,11 +24,13 @@ export type Gig = {
 };
 
 // Every visitor sees the demo creators' gigs. A guest's own gigs show only to that guest.
+// A guest sees only the gigs made for their own name; anyone else sees the demo creators' gigs.
 export async function loadGigs(me?: string): Promise<Gig[]> {
   if (!pool) return [];
+  const guest = Boolean(me && me.endsWith(`.${names.root}`));
   return q<Gig>(
-    "select id, campaign_id, creator_ens, brand, title, state, stage, verified_views::text, rate_minor::text, share_bps, closes, platform, post, run_id, sort from gigs where id not like 'gig_try_%' and (creator_ens not like $1 or creator_ens = $2) order by sort",
-    [`%.${names.root}`, me ?? ""],
+    "select id, campaign_id, creator_ens, brand, title, state, stage, verified_views::text, rate_minor::text, share_bps, closes, platform, post, run_id, sort from gigs where id not like 'gig_try_%' and (case when $3 then creator_ens = $2 else creator_ens not like $1 end) order by sort",
+    [`%.${names.root}`, me ?? "", guest],
   );
 }
 
