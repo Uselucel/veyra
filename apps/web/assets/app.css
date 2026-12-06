@@ -20,8 +20,9 @@ h2,h3{letter-spacing:-.01em}
 .gate .box{position:relative;z-index:1;width:100%;border:1px solid var(--line);border-radius:22px;background:var(--surface);padding:28px}
 .gate .logo{display:flex;align-items:center;gap:10px}
 .gleft .logo{margin-bottom:30px}
-.gleft h1{font-family:"Archivo",sans-serif;font-weight:800;font-stretch:125%;text-transform:uppercase;line-height:.98;letter-spacing:-.02em;font-size:clamp(32px,3.6vw,50px)}
-.gleft h1 em{font-style:normal;color:var(--link);display:block}
+.gleft h1{font-family:"Space Grotesk",sans-serif;font-weight:700;text-transform:uppercase;line-height:.95;letter-spacing:-.035em;font-size:clamp(38px,4.6vw,64px)}
+/* The second line takes the ring's colours: violet at the top to cyan at the bottom. */
+.gleft h1 em{font-style:normal;display:block;width:fit-content;color:var(--orb-1);background:linear-gradient(180deg,var(--orb-1) 15%,var(--orb-2) 95%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .gsub{font-size:15px;color:var(--fg-muted);margin-top:20px;max-width:42ch;line-height:1.55}
 .glinks{display:flex;gap:22px;margin-top:28px;flex-wrap:wrap}
 .glinks a{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--link);text-decoration:none}

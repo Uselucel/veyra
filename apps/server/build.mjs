@@ -83,6 +83,7 @@ cpSync(join(web, "brand"), join(out, "public/assets/brand"), { recursive: true }
 const fonts = {
   "@fontsource-variable/archivo": ["archivo-latin-wdth-normal.woff2"],
   "@fontsource/hanken-grotesk": [400, 500, 600, 700].map((w) => `hanken-grotesk-latin-${w}-normal.woff2`),
+  "@fontsource-variable/space-grotesk": ["space-grotesk-latin-wght-normal.woff2"],
   "@fontsource/ibm-plex-mono": [400, 500, 600].map((w) => `ibm-plex-mono-latin-${w}-normal.woff2`),
 };
 for (const [pkg, files] of Object.entries(fonts)) {
