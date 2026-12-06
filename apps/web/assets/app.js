@@ -127,6 +127,8 @@
   const api = async (path, init) => {
     const r = await fetch("/agent" + path, { headers: { "content-type": "application/json" }, ...init });
     const body = await r.json().catch(() => ({}));
+    // The session ended or was never there: back to the sign-in, never on as someone else.
+    if (r.status === 401 && body.code === "NO_SESSION") { if (who) leave(); throw new Error("Sign in first."); }
     if (!r.ok) throw new Error(body.error || "Request failed.");
     return body;
   };
@@ -143,7 +145,6 @@
 
   function enter(w) {
     who = w;
-    sessionStorage.setItem("veyra.who", JSON.stringify(w));
     $("#gate").hidden = true;
     $("#app").hidden = false;
     avatar($("#who-av"), w.label);
@@ -161,7 +162,7 @@
   }
 
   function leave() {
-    sessionStorage.removeItem("veyra.who");
+    fetch("/agent/session/end", { method: "POST" }).catch(() => null);
     history.replaceState(null, "", "/");
     who = null; tabPicked = false; tab = "active";
     $("#app").hidden = true;
@@ -174,9 +175,15 @@
     try {
       const [addr] = await window.ethereum.request({ method: "eth_requestAccounts" });
       if (!addr) throw new Error();
-      enter({ label: short(addr), name: "Your wallet", address: addr });
+      // The wallet signs a message the server wrote; the server checks it and starts the session.
+      hint.textContent = "Sign the message in your wallet. It costs nothing.";
+      const { message } = await api("/session/message?address=" + encodeURIComponent(addr));
+      const signature = await window.ethereum.request({ method: "personal_sign", params: [message, addr] });
+      const r = await api("/session/wallet", { method: "POST", body: JSON.stringify({ address: addr, message, signature }) });
+      hint.textContent = "";
+      enter({ label: r.who.label, name: r.who.name, address: r.who.address });
     } catch {
-      hint.textContent = "The wallet did not connect.";
+      hint.textContent = "The wallet did not sign in.";
     }
   }
 
@@ -394,7 +401,7 @@
   }
 
   async function refresh() {
-    try { state = await api("/state" + (who && isEns(who.label) ? "?me=" + encodeURIComponent(who.label) : "")); } catch { state = state || { payouts: [], refusals: [], gigs: [], limits: {}, identity: {} }; }
+    try { state = await api("/state"); } catch { state = state || { payouts: [], refusals: [], gigs: [], limits: {}, identity: {} }; }
     await Promise.all([loadMine(), loadWallet()]);
     render();
   }
@@ -1340,13 +1347,12 @@
     $("#modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeModal(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").hidden) closeModal(); });
     window.addEventListener("popstate", () => who && go(viewFor(location.pathname) ?? "payouts", "pop"));
-    const saved = sessionStorage.getItem("veyra.who");
-    if (saved) {
-      try { const w = JSON.parse(saved); if (w.address || w.guest) { enter(w); return; } sessionStorage.removeItem("veyra.who"); }
-      catch { sessionStorage.removeItem("veyra.who"); }
-    }
-    // A pasted link to a screen opens on that screen, as the guest, rather than on the sign-in card.
-    if (viewFor(location.pathname)) { enter({ label: "enzo.eth", name: "Guest", guest: true }); return; }
+    // The server names who is signed in on the page itself. With no session there is no identity: the sign-in shows.
+    const meta = document.querySelector('meta[name="veyra-who"]');
+    const w = (() => { try { return meta ? JSON.parse(meta.content) : null; } catch { return null; } })();
+    if (w?.kind === "guest") { enter({ label: w.label, name: w.name, guest: true }); return; }
+    if (w?.kind === "wallet") { enter({ label: w.label, name: w.name, address: w.address }); return; }
+    if (location.pathname !== "/") history.replaceState(null, "", "/");
     $("#gate").hidden = false;
   });
   setInterval(() => { if (who && !document.hidden && !(live && !live.done)) refresh(); }, 15000);

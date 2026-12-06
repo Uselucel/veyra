@@ -12,6 +12,7 @@ import { loadGigs, startRun, subscribe, stopPayout, releaseDue, serialize } from
 import * as chain from "./chain";
 import { delegation, tryOtherRecord } from "./ens-status";
 import * as guests from "./guests";
+import { gate, readSession, startSession, endSession, walletMessage, checkWallet } from "./session";
 import { createAvatar } from "@dicebear/core";
 import * as openPeeps from "@dicebear/open-peeps";
 import { verifiedResultJsonSchema, watDayStart } from "@veyra/core";
@@ -19,6 +20,8 @@ import { verifiedResultJsonSchema, watDayStart } from "@veyra/core";
 const PUBLIC = join(process.cwd(), "public");
 const app = new Hono();
 app.use("*", securityHeaders);
+// Every route goes through the gate; see session.ts for the few that are open without a session.
+app.use("*", gate);
 
 const visitor = (c: { req: { header(n: string): string | undefined } }) =>
   createHash("sha256").update(`${env.HASH_SALT ?? "veyra"}:${c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for") ?? "?"}`).digest("hex").slice(0, 32);
@@ -67,7 +70,9 @@ const identity = () => {
 agent.get("/state", async (c) => {
   const id = await identity();
   const L = chain.limits;
-  const me = (c.req.query("me") ?? "").toLowerCase();
+  // Whose gigs these are comes from the session, never from the request.
+  const who = readSession(c);
+  const me = who?.kind === "guest" ? who.label : "";
   // A guest's name is topped up to the full set before its gigs are read, so no guest lands on a short page.
   if (ENS_NAME.test(me) && me.endsWith(`.${env.ENS_ROOT}`)) await guests.ensureGuest(me).catch(() => null);
   const gigs = await loadGigs(ENS_NAME.test(me) ? me : undefined).catch(() => []);
@@ -265,7 +270,14 @@ agent.get("/runs/:id", async (c) => {
 
 // The app's screens are real paths. /agent is a screen; /agent/* is the API under it.
 const SCREENS = ["/payouts", "/wallets", "/agent", "/rules"] as const;
-const page = (c: Context) => { c.header("Cache-Control", "no-store"); return c.html(html()); };
+// The page says who is signed in, so the dashboard draws straight away and never guesses an identity.
+const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const page = (c: Context) => {
+  c.header("Cache-Control", "no-store");
+  const who = readSession(c);
+  const doc = html();
+  return c.html(who ? doc.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta name="veyra-who" content="${attr(JSON.stringify(who))}">`) : doc);
+};
 for (const path of SCREENS) app.get(path, page);
 /* Guest names: a ready subname of veyra.eth for each visitor, or one minted while they watch. */
 const onlyKey = (body: unknown, key: string) =>
@@ -273,6 +285,26 @@ const onlyKey = (body: unknown, key: string) =>
     ? ((body as Record<string, string>)[key] as string)
     : null;
 const titleCase = (label: string) => label.replace(/\d+$/, "").replace(/^./, (ch) => ch.toUpperCase());
+
+// Sessions. A guest's starts when they take a name (above and below); a wallet's when it signs the message.
+agent.get("/session", (c) => c.json({ who: readSession(c) }));
+agent.get("/session/message", (c) => {
+  const address = c.req.query("address") ?? "";
+  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return c.json({ error: "Not a wallet address." }, 400);
+  return c.json({ message: walletMessage(address) });
+});
+agent.post("/session/wallet", async (c) => {
+  if (!guestLimit(visitor(c))) return c.json({ error: "Too many tries from here. Try again in a few minutes." }, 429);
+  const body = (await c.req.json().catch(() => null)) as { address?: unknown; message?: unknown; signature?: unknown } | null;
+  const { address, message, signature } = body ?? {};
+  if (typeof address !== "string" || typeof message !== "string" || typeof signature !== "string") return c.json({ error: "The wallet did not sign in." }, 400);
+  const a = await checkWallet(address, message, signature);
+  if (!a) return c.json({ error: "That signature did not check out. Try again." }, 401);
+  const who = { kind: "wallet" as const, label: `${a.slice(0, 8)}…${a.slice(-6)}`, name: "Your wallet", address: a };
+  startSession(c, who);
+  return c.json({ who });
+});
+agent.post("/session/end", (c) => { endSession(c); return c.json({ ok: true }); });
 
 agent.get("/guest/pool", async (c) => {
   if (!guests.guestsReady()) return c.json({ names: [], ready: false });
@@ -287,7 +319,7 @@ agent.post("/guest/start", async (c) => {
   if (!label) return c.json({ error: "Type a first name, letters only.", code: "INVALID_INPUT" }, 400);
   const match = await guests.findReady(label);
   const taken = match ? await guests.claim(match) : null;
-  if (taken) return c.json({ claimed: { ...taken, first: titleCase(taken.label) } });
+  if (taken) { startSession(c, { kind: "guest", label: taken.name, name: titleCase(taken.label) }); return c.json({ claimed: { ...taken, first: titleCase(taken.label) } }); }
   return c.json({ label, names: await guests.readyNames(24) });
 });
 
@@ -297,6 +329,7 @@ agent.post("/guest/claim", async (c) => {
   if (!ENS_NAME.test(name) || !name.endsWith(`.${env.ENS_ROOT}`)) return c.json({ error: "Not a guest name.", code: "INVALID_INPUT" }, 400);
   const taken = await guests.claim(name);
   if (!taken) return c.json({ error: "Someone just took that name. Pick another one.", code: "TAKEN" }, 409);
+  startSession(c, { kind: "guest", label: taken.name, name: titleCase(taken.label) });
   return c.json({ claimed: { ...taken, first: titleCase(taken.label) } });
 });
 
