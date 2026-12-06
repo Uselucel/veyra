@@ -1025,7 +1025,7 @@
     yes.replaceChildren();
     no.replaceChildren();
     perm(yes, true, "Pay the address on your name", "HTS transfer, or a swap through SaucerSwap or Uniswap v4");
-    perm(yes, true, "Pay for the result it reads", `x402, ${dollars(L.perReadMinor)} a read, from its own wallet`);
+    perm(yes, true, "Pay for the result it reads", `x402, ${dollars(L.perReadMinor)} a read, up to ${dollars(L.readsPerDayMinor)} a day, from its own wallet`);
     perm(yes, true, "Swap to the coin you asked for", `slippage at most ${pct(L.maxSlippageBps)}`);
     perm(yes, true, "Write receipts and decisions", "to a public Hedera topic");
     perm(yes, true, "Write payout status on one record", "veyra.status on your name, delegated by you, nothing else on it");
