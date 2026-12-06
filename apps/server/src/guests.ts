@@ -27,7 +27,8 @@ import { createAccountFor, makeClient, accountForEvm, isAssociated, entityToEvm,
 import { dnsEncode } from "@veyra/ens";
 import { env, names } from "./env";
 import { q, pool } from "./db";
-import { guestGig, poolFixture, GUEST_GIGS } from "./demo-pool";
+import { guestSet, poolFixture, type GuestGig } from "./demo-pool";
+import { startRun, waitSettled } from "./runs";
 import { settlerAddress, STATUS_KEY } from "./ens-status";
 
 export type Step = { key: string; label: string; state: "on" | "done" | "fail"; detail?: string; at: string };
@@ -148,8 +149,7 @@ async function readPreference(name: string): Promise<Hex | null> {
 function writeFixtures(name: string) {
   if (!env.FIXTURES_DIR) return;
   mkdirSync(env.FIXTURES_DIR, { recursive: true });
-  for (let n = 1; n <= GUEST_GIGS; n++) {
-    const g = guestGig(name, n);
+  for (const g of guestSet(name)) {
     const file = join(env.FIXTURES_DIR, `${g.campaignId}.json`);
     if (!existsSync(file)) writeFileSync(file, JSON.stringify(poolFixture(g), null, 2) + "\n");
   }
@@ -311,6 +311,8 @@ export async function topUp(target = env.GUEST_POOL, log: (s: string) => void = 
         if (r?.status === "ready") minted.push(n);
         else failed.push(`${n}: ${r?.error ?? r?.status}`);
       }
+      // Each new name gets its set and its two settled gigs, one name at a time.
+      for (const n of todo) if (minted.includes(n)) await seedGuest(n, (s) => log(`${n} ${s}`)).catch(() => {});
     }
     return { ready: await readyCount(), minted, failed };
   } finally {
@@ -332,19 +334,53 @@ export async function readyNames(limit = 24) {
   return q<{ name: string; label: string; seed: string }>("select name, label, seed from guest_names where status = 'ready' order by (label ~ '[0-9]'), ready_at, name limit $1", [limit]);
 }
 
-const insertGig = (g: ReturnType<typeof guestGig>) =>
+const insertGig = (g: GuestGig) =>
   q(
     `insert into gigs (id, campaign_id, creator_ens, brand, title, state, stage, verified_views, rate_minor, share_bps, closes, platform, post, sort)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,null,$13) on conflict (id) do nothing`,
-    [g.id, g.campaignId, g.creator, g.brand, g.title, g.state, g.stage, g.views, g.rateMinor, g.shareBps, g.closes, g.platform, g.sort],
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) on conflict (id) do nothing`,
+    [g.id, g.campaignId, g.creator, g.brand, g.title, g.state, g.stage, g.views, g.rateMinor, g.shareBps, g.closes, g.platform, g.post ? JSON.stringify(g.post) : null, g.sort],
   );
 
-// Takes a ready name for one visitor and gives it its gigs. Null if someone else took it first.
+// Runs each of these gigs through the agent in turn, one at a time, so the settler's status writes on
+// Sepolia never race. A gig already settled is skipped, so calling this twice settles nothing twice.
+async function settleInTurn(gigs: GuestGig[], log: (s: string) => void) {
+  for (const g of gigs) {
+    const [row] = await q<{ state: string }>("select state from gigs where id = $1", [g.id]);
+    if (!row || row.state === "completed") continue;
+    try {
+      const id = await startRun(g.id);
+      const out = await waitSettled(id);
+      log(`${g.id}: ${out.status}`);
+    } catch (e) {
+      log(`${g.id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+}
+
+// Writes a name's full set and settles its two completed gigs for real. Safe to rerun.
+export async function seedGuest(name: string, log: (s: string) => void = () => {}) {
+  writeFixtures(name);
+  const set = guestSet(name);
+  for (const g of set) await insertGig(g);
+  await settleInTurn(set.filter((g) => g.role === "completed"), log);
+}
+
+// Every ready name that does not have its set yet, one after another.
+export async function seedReady(log: (s: string) => void = () => {}) {
+  const rows = await q<{ name: string }>("select name from guest_names where status = 'ready' order by ready_at, name");
+  for (const r of rows) await seedGuest(r.name, (s) => log(`${r.name} ${s}`));
+}
+
+// Takes a ready name for one visitor and gives it its gigs. Null if someone else took it first. The gigs are
+// written before this returns; the over-ceiling one is settled now so its review window is open while they
+// look, and the completed pair is settled here too if minting did not get to it.
 export async function claim(name: string): Promise<{ name: string; label: string; seed: string } | null> {
   const [row] = await q<{ name: string; label: string; seed: string }>("update guest_names set status = 'claimed', claimed_at = now() where name = $1 and status = 'ready' returning name, label, seed", [name]);
   if (!row) return null;
   writeFixtures(row.name);
-  for (let n = 1; n <= GUEST_GIGS; n++) await insertGig(guestGig(row.name, n));
+  const set = guestSet(row.name);
+  for (const g of set) await insertGig(g);
+  void settleInTurn([...set.filter((g) => g.role === "pending"), ...set.filter((g) => g.role === "completed")], () => {});
   topUpSoon();
   return row;
 }

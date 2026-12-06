@@ -202,3 +202,42 @@ export function guestGig(name: string, n: number): PoolGig {
     sort: n,
   };
 }
+
+// The whole set a guest name gets, all paid to that name: one post being tracked, four ready to settle, one
+// over the per-payout ceiling that waits in review once settled, and two small ones settled for real before
+// anyone takes the name. Same pure-function rule as the pool: the same name always gives the same rows.
+export type GuestRole = "active" | "open" | "pending" | "completed";
+export type GuestGig = PoolGig & { role: GuestRole; post: Record<string, unknown> | null };
+const TRACKED_POST = {
+  platform: "x", account: "ETHGlobal", handle: "@ETHGlobal", date: "7 Nov", text: "THE RESULTS ARE IN. 1,402 hackers.",
+  url: "https://x.com/ETHGlobal/status/2119051995428577790", likes: 352, reposts: 38,
+};
+export function guestSet(name: string): GuestGig[] {
+  const label = name.split(".")[0]!;
+  let h = 0;
+  for (const ch of label) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+  const platforms: Platform[] = ["x", "instagram", "youtube", "tiktok"];
+  const base = { creator: name, shareBps: 7000, post: null };
+  // About 0.63 USDC: 18,000 to 18,900 views at $0.05 CPM, so a guest's press costs the treasury little.
+  const active: GuestGig = {
+    ...base, id: `gig_g_${label}_a`, campaignId: `cmp_g_${label}_a`, brand: "ETHGlobal", title: "ETHGlobal post", platform: "x",
+    state: "active", stage: null, views: 18_000 + Math.floor(mix(h, 7) * 900), rateMinor: 50_000, closes: null, sort: 0, role: "active", post: TRACKED_POST,
+  };
+  const open: GuestGig[] = [1, 2, 3, 4].map((n) => ({ ...guestGig(name, n), role: "open", post: null }));
+  // 500,000 views at $1 CPM, 70% to the creator: 350 USDC, above the 250 USDC ceiling, so it queues for review.
+  const [pb, pt] = BRANDS[(h + 8) % BRANDS.length]!;
+  const pending: GuestGig = {
+    ...base, id: `gig_g_${label}_p`, campaignId: `cmp_g_${label}_p`, brand: pb, title: pt, platform: platforms[(h + 1) % 4]!,
+    state: "open", stage: "ready", views: 500_000, rateMinor: 1_000_000, closes: "closed today", sort: 10, role: "pending",
+  };
+  // About 0.10 to 0.18 USDC each: settled at mint time so every guest opens on real receipts.
+  const completed: GuestGig[] = [1, 2].map((n) => {
+    const [brand, title] = BRANDS[(h + n + 5) % BRANDS.length]!;
+    return {
+      ...base, id: `gig_g_${label}_c${n}`, campaignId: `cmp_g_${label}_c${n}`, brand, title, platform: platforms[(h + n + 2) % 4]!,
+      state: "open", stage: "ready", views: 150 + Math.floor(mix(h, 10 + n) * 110), rateMinor: 1_000_000,
+      closes: n === 1 ? "closed Thu" : "closed Fri", sort: 20 + n, role: "completed",
+    };
+  });
+  return [active, ...open, pending, ...completed];
+}

@@ -103,7 +103,7 @@ export async function startRun(gigId: string, opts: { seeding?: boolean } = {}):
     // A paid pool gig moves to Completed with its run, so the next press goes to an unpaid gig. gig_demo_001 is
     // kept paid in place on purpose, to show the replay.
     if (out.status === "paid" || out.status === "queued") {
-      await q("update gigs set state='completed', stage=null, run_id=$2 where campaign_id=$1 and id like 'gig_pool_%' and state <> 'completed'", [fixture.campaignId, id]).catch(() => null);
+      await q("update gigs set state='completed', stage=null, run_id=$2 where campaign_id=$1 and (id like 'gig_pool_%' or id like 'gig_g_%') and state <> 'completed'", [fixture.campaignId, id]).catch(() => null);
     }
     for (const fn of l.listeners) fn({ type: "done", data: serialize(out) });
     if (status && "payout" in out) await status(id, out.payout.amountMinor, out.payout.route);
@@ -145,6 +145,17 @@ export async function waitFor(id: string): Promise<RunOutcome> {
     if (l?.done) return l.done;
     await new Promise((r) => setTimeout(r, 500));
   }
+}
+
+// Waits for the run and then for its status write, so the next run's write on Sepolia starts after it.
+export async function waitSettled(id: string): Promise<RunOutcome> {
+  const out = await waitFor(id);
+  for (let i = 0; i < 120; i++) {
+    const l = live.get(id);
+    if (!l || !l.steps.some((s) => s.key === "status" && s.state === "on")) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return out;
 }
 
 export function subscribe(id: string, fn: (e: { type: string; data: unknown }) => void): (() => void) | null {

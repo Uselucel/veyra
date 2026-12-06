@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanLabel, avatarSeed } from "../src/guests";
-import { guestGig, poolShareMinor } from "../src/demo-pool";
+import { guestGig, guestSet, poolShareMinor } from "../src/demo-pool";
 
 describe("guest names", () => {
   it("keeps letters only, lower case, 2 to 16 of them", () => {
@@ -21,5 +21,18 @@ describe("guest names", () => {
     expect(g).toMatchObject({ creator: "ada.veyra.eth", campaignId: "cmp_g_ada_1", state: "open", stage: "ready" });
     expect(poolShareMinor(g)).toBeLessThanOrEqual(700_000n);
     expect(guestGig("ada.veyra.eth", 1)).toEqual(g);
+  });
+
+  it("gives every guest a full set paid to their own name", () => {
+    const set = guestSet("lena.veyra.eth");
+    expect(set.every((g) => g.creator === "lena.veyra.eth")).toBe(true);
+    expect(set.map((g) => g.role)).toEqual(["active", "open", "open", "open", "open", "pending", "completed", "completed"]);
+    expect(new Set(set.map((g) => g.id)).size).toBe(set.length);
+    expect(set.find((g) => g.role === "active")!.post).toMatchObject({ platform: "x" });
+    // Only the review one passes the 250 USDC ceiling; the rest stay small so the treasury lasts.
+    expect(poolShareMinor(set.find((g) => g.role === "pending")!)).toBeGreaterThan(250_000_000n);
+    for (const g of set.filter((g) => g.role !== "pending")) expect(poolShareMinor(g)).toBeLessThan(1_000_000n);
+    expect(new Set(set.filter((g) => g.role === "open").map((g) => g.platform)).size).toBe(4);
+    expect(guestSet("lena.veyra.eth")).toEqual(set);
   });
 });

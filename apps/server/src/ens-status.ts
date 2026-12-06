@@ -1,7 +1,7 @@
 // PRD 5.4, Enhanced Access Control. Each creator's resolver lets the settler set exactly one record on their
 // name, the text key `veyra.status` (granted with grantSetterRoles, scripts/ens-delegate.mjs). After a payout
 // the agent writes it; any other record on the name is refused by the resolver itself.
-import { createWalletClient, http, parseAbi, encodeFunctionData, type Address, type Hex } from "viem";
+import { createWalletClient, http, nonceManager, parseAbi, encodeFunctionData, type Address, type Hex } from "viem";
 import { getEnsResolver, getEnsText } from "viem/actions";
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
@@ -17,7 +17,8 @@ const ABI = parseAbi([
   "error EACUnauthorizedAccountRoles(uint256 resource, uint256 roleBitmap, address account)",
 ]);
 
-const settler = () => (env.AGENT_PRIVATE_KEY ? privateKeyToAccount(env.AGENT_PRIVATE_KEY as Hex) : null);
+// One nonce sequence for the settler, so two status writes at once do not take the same nonce.
+const settler = () => (env.AGENT_PRIVATE_KEY ? privateKeyToAccount(env.AGENT_PRIVATE_KEY as Hex, { nonceManager }) : null);
 export const settlerAddress = () => settler()?.address ?? null;
 const resolverOf = (name: string) => getEnsResolver(ens, { name }) as Promise<Address>;
 const setText = (name: string, key: string, value: string) => encodeFunctionData({ abi: ABI, functionName: "setText", args: [dnsEncode(name), key, value] });

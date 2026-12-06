@@ -6,7 +6,7 @@ import "./host-env";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { q } from "./db";
-import { topUp, guestsReady } from "./guests";
+import { topUp, guestsReady, seedReady } from "./guests";
 import { poolGig, poolFixture, poolShareMinor, pendingGig, PENDING_POOL, unichainGig, ceilingGig, CEILING_POOL, type PoolGig } from "./demo-pool";
 
 const target = Number(process.argv[2] ?? 12);
@@ -86,6 +86,8 @@ if (guestsReady()) {
   const g = await topUp(undefined, (line) => console.log(line));
   for (const f of g.failed) console.log(`name failed: ${f}`);
   console.log(`guest names ready: ${g.ready}${g.minted.length ? ` (minted ${g.minted.length})` : ""}`);
+  // Names minted before guests had a full set get theirs now, two settled gigs each.
+  if (process.argv.includes("--sets")) await seedReady((line) => console.log(line));
 } else {
   console.log("guest names: minting is not set up here");
 }
