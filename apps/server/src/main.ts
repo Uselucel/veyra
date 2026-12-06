@@ -411,7 +411,6 @@ const manifest = JSON.stringify({
   icons: [
     { src: "/assets/brand/veyra-icon-192.png", sizes: "192x192", type: "image/png" },
     { src: "/assets/brand/veyra-icon-512.png", sizes: "512x512", type: "image/png" },
-    { src: "/assets/brand/veyra-icon.svg", sizes: "any", type: "image/svg+xml" },
   ],
 });
 app.get("/manifest.webmanifest", (c) => {
