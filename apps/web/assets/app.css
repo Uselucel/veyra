@@ -424,3 +424,16 @@ button.rrow:last-child{border-bottom:0}
 .peep .nm{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--fg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .peep[aria-checked="true"] .nm{color:var(--fg)}
 .gsteps{margin:4px 0 18px}
+/* The sign-in has no card. From 861px it sits inside the ring, which scales with the window. */
+.gate:not(.picking) .box{padding:0;border:0;border-radius:0;background:none;text-align:center}
+.gate:not(.picking) .gsub2{margin:8px auto 20px;max-width:30ch}
+.gate:not(.picking) .gfoot{border-top:0;padding-top:0;margin-top:18px;font-size:12px}
+.gate:not(.picking) .gback{margin-inline:auto}
+@media(min-width:861px){
+.gwrap{grid-template-columns:1fr 1fr}
+.gate:not(.picking) .gside{justify-self:center;width:clamp(540px,52vw,640px);max-width:none;aspect-ratio:1;display:grid;place-items:center}
+.gate:not(.picking) .orb{width:100%}
+.gate:not(.picking) .box{width:clamp(260px,25vw,300px)}
+.gate:not(.picking) .sso{background:color-mix(in srgb,var(--bg) 55%,transparent);backdrop-filter:blur(6px)}
+.gate:not(.picking) .sso.wal{background:color-mix(in srgb,var(--signature) 14%,var(--bg) 50%)}
+}
