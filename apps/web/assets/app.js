@@ -204,7 +204,7 @@
     $$(".g-typed").forEach((b) => { b.textContent = `${typed}.veyra.eth`; });
     $(".phrow").hidden = $("#g-pick-sub").hidden = !typed;
     gpanel("pick");
-    fitPeeps();
+    requestAnimationFrame(fitPeeps);
   }
   // The grid scrolls inside a height that holds whole rows only, so no card is cut in half at rest.
   function fitPeeps() {
@@ -213,7 +213,7 @@
     if (!first) { box.style.maxHeight = ""; return; }
     const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
     const row = first.getBoundingClientRect().height;
-    const rows = Math.max(1, Math.min(2, Math.floor((innerHeight * 0.5) / (row + gap))));
+    const rows = innerHeight < 640 ? 1 : 2;
     box.style.maxHeight = `${Math.round(rows * (row + gap) + 6)}px`;
   }
   addEventListener("resize", () => { if (!$("#g-pick").hidden) fitPeeps(); });
