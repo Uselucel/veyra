@@ -1220,7 +1220,7 @@
     const status = ds.find((d) => d.kind === "status");
     const why = ds.find((d) => d.kind === "route")?.summary;
     const [b, c] = BADGE[p.status] ?? [p.status, "warn"];
-    kids.push(el("div", "tear"), rows([[p.status === "paid" ? "Paid" : "Amount", el("span", "money", usdcExact(p.amount_minor) + " USDC")], ["Route", p.route], ["Received", received(p)], ["Swap", p.swap_tx ? link(txUrl(p.swap_tx), p.swap_tx) : null], ["Transfer", p.swap_tx && p.transfer_tx ? link(txUrl(p.transfer_tx), p.transfer_tx) : null], ["Receipt", p.receipt_topic ? topicCell(p.receipt_topic, p.receipt_seq) : null], ["Status", statusCell(status)]]));
+    kids.push(el("div", "tear"), rows([[p.status === "paid" ? "Paid" : "Amount", el("span", "money", usdcExact(p.amount_minor) + " USDC")], ["Route", p.route], ["Received", received(p)], ["Swap", p.swap_tx ? link(txUrl(p.swap_tx), p.swap_tx) : null], ["Transfer", p.swap_tx && p.transfer_tx ? link(txUrl(p.transfer_tx), p.transfer_tx) : null], ["Receipt", (p.receipt_topic ?? x?.topic) ? topicCell(p.receipt_topic ?? x.topic, p.receipt_seq ?? ds.find((d) => d.kind === "paid")?.hcs_seq) : null], ["Status", statusCell(status)]]));
     if (why) kids.push(el("p", "mwhy", why));
     kids.push(actions(p));
     openModal("Agent run", b, c, kids, true);
