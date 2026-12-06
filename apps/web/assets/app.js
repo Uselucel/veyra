@@ -102,12 +102,12 @@
     return seeds.get(handle);
   };
   const avatar = (img, handle) => { img.alt = ""; avatarSeed(handle).then((s) => { img.src = `/agent/avatar/${s}.svg`; }); return img; };
-  // Brands get a generated mark seeded on the brand name, on the same palette as the faces.
+  // Brands get one of Lucel's sixteen fruit tiles, picked by the brand name so it never changes.
   const brandMark = (brand, size) => {
     const i = el("img", "bmark");
     i.alt = "";
     i.width = i.height = size;
-    avatarSeed("brand:" + brand).then((s) => { i.src = `/agent/mark/${s}.svg`; });
+    avatarSeed("brand:" + brand).then((s) => { i.src = `https://lucel.co/api/fruit/${parseInt(s.slice(0, 8), 16) % 16}.svg`; });
     return i;
   };
   const avatarImg = (handle, size) => { const i = el("img", "av"); i.width = size; i.height = size; return avatar(i, handle); };

@@ -14,7 +14,6 @@ import { delegation, tryOtherRecord } from "./ens-status";
 import * as guests from "./guests";
 import { createAvatar } from "@dicebear/core";
 import * as openPeeps from "@dicebear/open-peeps";
-import * as shapes from "@dicebear/shapes";
 import { verifiedResultJsonSchema, watDayStart } from "@veyra/core";
 
 const PUBLIC = join(process.cwd(), "public");
@@ -317,14 +316,6 @@ agent.get("/avatar/:file", (c) => {
   const seed = c.req.param("file").replace(/\.svg$/, "");
   if (!/^[a-z0-9]{16,64}$/.test(seed)) return c.body(null, 404);
   const svg = createAvatar(openPeeps, { seed, backgroundColor: PEEP_PALETTE, radius: 0, face: PEEP_FACES as never, accessories: PEEP_ACCESSORIES as never, accessoriesProbability: 25, maskProbability: 0 }).toString();
-  return c.body(svg, 200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=31536000, immutable" });
-});
-
-// A brand's mark: generated shapes on the same palette, seeded on the brand name.
-agent.get("/mark/:file", (c) => {
-  const seed = c.req.param("file").replace(/\.svg$/, "");
-  if (!/^[a-z0-9]{16,64}$/.test(seed)) return c.body(null, 404);
-  const svg = createAvatar(shapes, { seed, backgroundColor: PEEP_PALETTE, shape1Color: PEEP_PALETTE, shape2Color: PEEP_PALETTE, shape3Color: PEEP_PALETTE, radius: 0 }).toString();
   return c.body(svg, 200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=31536000, immutable" });
 });
 
