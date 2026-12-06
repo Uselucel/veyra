@@ -1123,7 +1123,7 @@
         const d = el("div", "tryout" + (o.tone === "ok" ? " ok" : o.tone === "wait" ? " wait" : ""));
         d.setAttribute("role", "status");
         d.append(el("code", null, o.code), el("p", null, o.text));
-        if (o.href) { const a = link(o.href, "See the message on HashScan"); a.append(icon("i-out")); d.append(a); }
+        if (o.href) { const a = link(o.href, "See the message on Hedera"); a.append(icon("i-out")); d.append(a); }
         box.append(d);
       }
     });
