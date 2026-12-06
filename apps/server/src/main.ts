@@ -94,7 +94,7 @@ agent.get("/state", async (c) => {
       ).catch(() => [])
     : [];
   const trail = pool
-    ? await q("select kind, summary, hcs_seq, created_at from decisions where hcs_seq is not null order by hcs_seq desc limit 6").catch(() => [])
+    ? await q("select kind, summary, hcs_seq, created_at, case when kind='status' then detail->>'tx' end as tx, case when kind='status' then detail->>'name' end as name from decisions where hcs_seq is not null order by hcs_seq desc limit 6").catch(() => [])
     : [];
   const [spend] = pool
     ? await q<{ results: string | null; routes: string | null }>(
@@ -249,7 +249,7 @@ agent.get("/runs/:id/payout", async (c) => {
 agent.get("/runs/:id", async (c) => {
   const [r] = await q("select id, campaign_id, creator_ens, status, route, amount_minor::text, error_code, error_message, decided_by, steps, created_at, finished_at from runs where id=$1", [c.req.param("id")]).catch(() => []);
   if (!r) return c.json({ error: "not found" }, 404);
-  const decisions = await q("select kind, summary, hcs_seq, created_at from decisions where run_id=$1 order by id", [c.req.param("id")]).catch(() => []);
+  const decisions = await q("select kind, summary, hcs_seq, created_at, case when kind='status' then detail->>'tx' end as tx, case when kind='status' then detail->>'name' end as name from decisions where run_id=$1 order by id", [c.req.param("id")]).catch(() => []);
   return c.json(serialize({ run: r, decisions, topic: env.RECEIPTS_TOPIC_ID ?? null, network: env.HEDERA_NETWORK }));
 });
 

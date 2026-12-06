@@ -70,7 +70,23 @@
 
   const net = () => state?.identity?.network ?? "testnet";
   const netName = () => "Hedera " + net();
-  const hashscan = (kind, id, seq) => `https://hashscan.io/${net()}/${kind}/${encodeURIComponent(id)}` + (seq ? `/message/${seq}` : "");
+  const hashscan = (kind, id) => `https://hashscan.io/${net()}/${kind}/${encodeURIComponent(id)}`;
+  // HashScan has no page for one topic message, so the exact message links to the mirror node.
+  const hcsMsg = (topic, seq) => `https://${net()}.mirrornode.hedera.com/api/v1/topics/${encodeURIComponent(topic)}/messages/${encodeURIComponent(seq)}`;
+  const topicCell = (topic, seq) => {
+    const s = el("span", "tcell");
+    s.append(link(hashscan("topic", topic), topic));
+    if (seq) {
+      s.append(` · message ${seq} `);
+      const m = link(hcsMsg(topic, seq), "", "raw");
+      m.title = "The exact message on the mirror node";
+      m.setAttribute("aria-label", `Message ${seq} on the mirror node`);
+      m.append(icon("i-out"));
+      s.append(m);
+    }
+    return s;
+  };
+  const statusCell = (d) => (d?.tx && d?.name ? link(`https://sepolia.etherscan.io/tx/${d.tx}`, `veyra.status on ${d.name}`) : null);
   // A 0x hash is a Unichain transaction (the Uniswap route); everything else is a Hedera transaction id.
   const txUrl = (id) => (/^0x[0-9a-fA-F]{64}$/.test(id) ? `https://sepolia.uniscan.xyz/tx/${id}` : hashscan("transaction", id));
   const acctNode = (id) => { const a = link(hashscan("account", id), ""); a.append(icon("m-hedera"), document.createTextNode(id)); a.className = "acct-id"; return a; };
@@ -919,7 +935,7 @@
     $("#ag-topic").textContent = id.topic ? `topic ${id.topic}` : "on Hedera";
     if (!state.trail?.length) tr.append(el("p", "sub", "Nothing written yet."));
     for (const d of state.trail ?? []) {
-      const a = id.topic ? link(hashscan("topic", id.topic, d.hcs_seq), "", "trow") : el("div", "trow");
+      const a = id.topic ? link(d.kind === "status" && d.tx ? `https://sepolia.etherscan.io/tx/${d.tx}` : hcsMsg(id.topic, d.hcs_seq), "", "trow") : el("div", "trow");
       a.append(el("span", "n", String(d.hcs_seq)), el("span", "k", d.kind.replace("_", " ")), el("span", "v", d.summary));
       tr.append(a);
     }
@@ -1026,7 +1042,7 @@
   }
   const trailLink = (x, kind) => {
     const d = (x?.decisions ?? []).find((y) => y.kind === kind && y.hcs_seq);
-    return d && x.topic ? hashscan("topic", x.topic, d.hcs_seq) : null;
+    return d && x.topic ? hcsMsg(x.topic, d.hcs_seq) : null;
   };
   const TRIES = [
     { ico: "coins", title: "Change the amount", sub: "Ask for 1,000 USDC instead of what the result says", go: async () => {
@@ -1143,12 +1159,11 @@
   }
 
   const received = (p) => (p.out_token_id === "ETH" ? `${units(p.out_amount_minor ?? "0", 18, 8)} ETH on Unichain` : p.out_token_id ? `${usdc(p.out_amount_minor ?? "0")} of ${p.out_token_id}` : null);
-  const upFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const isEvmTx = (id) => /^0x[0-9a-fA-F]{64}$/.test(id ?? "");
 
   function actions(p) {
     const acts = el("div", "macts");
-    const url = p.transfer_tx && !isEvmTx(p.transfer_tx) ? txUrl(p.transfer_tx) : p.receipt_topic ? hashscan("topic", p.receipt_topic, p.receipt_seq) : null;
+    const url = p.transfer_tx && !isEvmTx(p.transfer_tx) ? txUrl(p.transfer_tx) : p.receipt_topic ? hashscan("topic", p.receipt_topic) : null;
     if (!url) return acts;
     const a = link(url, "HashScan", "btn pri");
     a.append(icon("i-out"));
@@ -1178,7 +1193,7 @@
         ["Swap", p.swap_tx ? link(txUrl(p.swap_tx), p.swap_tx) : null],
         ["Transfer", p.swap_tx && p.transfer_tx ? link(txUrl(p.transfer_tx), p.transfer_tx) : null],
         ["Input", p.run_id ? resultRef(p) + " · signed" : null],
-        ["Topic", p.receipt_topic ? `${p.receipt_topic} · seq ${p.receipt_seq ?? ""}` : null],
+        ["Receipt", p.receipt_topic ? topicCell(p.receipt_topic, p.receipt_seq) : null],
       ]),
       actions(p),
     ]);
@@ -1192,9 +1207,14 @@
     (x?.run?.steps ?? []).forEach((s) => ol.append(stepItem(s)));
     const kids = [meta];
     if (x?.run?.steps?.length) kids.push(ol); else kids.push(el("p", "sub", "The steps for this run were not kept."));
-    const decisions = (x?.decisions ?? []).map((d) => [upFirst(d.kind.replace("_", " ")), d.hcs_seq && x.topic ? link(hashscan("topic", x.topic, d.hcs_seq), d.summary) : d.summary]);
+    // A row is a label and a value. The route's reason, if any, is one muted line under the rows.
+    const ds = x?.decisions ?? [];
+    const status = ds.find((d) => d.kind === "status");
+    const why = ds.find((d) => d.kind === "route")?.summary;
     const [b, c] = BADGE[p.status] ?? [p.status, "warn"];
-    kids.push(el("div", "tear"), rows([[p.status === "paid" ? "Paid" : "Amount", el("span", "money", usdcExact(p.amount_minor) + " USDC")], ["Route", p.route], ["Received", received(p)], ["Swap", p.swap_tx ? link(txUrl(p.swap_tx), p.swap_tx) : null], ["Transfer", p.swap_tx && p.transfer_tx ? link(txUrl(p.transfer_tx), p.transfer_tx) : null], ["Receipt", p.receipt_topic ? link(hashscan("topic", p.receipt_topic, p.receipt_seq), `topic ${p.receipt_topic} · seq ${p.receipt_seq ?? ""}`) : null], ...decisions]), actions(p));
+    kids.push(el("div", "tear"), rows([[p.status === "paid" ? "Paid" : "Amount", el("span", "money", usdcExact(p.amount_minor) + " USDC")], ["Route", p.route], ["Received", received(p)], ["Swap", p.swap_tx ? link(txUrl(p.swap_tx), p.swap_tx) : null], ["Transfer", p.swap_tx && p.transfer_tx ? link(txUrl(p.transfer_tx), p.transfer_tx) : null], ["Receipt", p.receipt_topic ? topicCell(p.receipt_topic, p.receipt_seq) : null], ["Status", statusCell(status)]]));
+    if (why) kids.push(el("p", "mwhy", why));
+    kids.push(actions(p));
     openModal("Agent run", b, c, kids, true);
   }
 
