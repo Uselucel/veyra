@@ -319,7 +319,7 @@ agent.post("/session/name", async (c) => {
     const got = await guests.claimForWallet(first ?? "", who.address as `0x${string}`);
     const next = { kind: "wallet" as const, label: got.name, name: titleCase(got.label), address: who.address };
     startSession(c, next);
-    return c.json({ who: next, tx: got.tx });
+    return c.json({ who: next, tx: got.tx, reverseRegistrar: env.ENS_REVERSE_REGISTRAR ?? null });
   } catch (e) {
     return c.json({ error: e instanceof Error ? e.message : "The name could not be set." }, 502);
   }

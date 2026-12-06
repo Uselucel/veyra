@@ -36,6 +36,8 @@ const Env = z.object({
   MINTER_PRIVATE_KEY: opt,
   GUEST_REGISTRY: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
   GUEST_RESOLVER: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
+  // ENS Reverse Registrar on Sepolia: a wallet that claims a name sets it as its primary name there.
+  ENS_REVERSE_REGISTRAR: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().catch(undefined),
   GUEST_POOL: z.coerce.number().int().min(4).max(60).default(20),
   // HBAR the treasury keeps for payouts; minting a guest account stops below it.
   GUEST_HBAR_FLOOR: z.coerce.number().min(0).default(10),

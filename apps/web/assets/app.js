@@ -189,19 +189,19 @@
   }
 
   // A signed-in wallet with no name claims one: the server points a ready veyra.eth name at the wallet, then the
-  // wallet is asked to set it as its primary name (the reverse record only the wallet itself can write).
-  const REVERSE_REGISTRAR = "0xA0a1AbcDAe1a2a4A2EF8e9113Ff0e02DD81DC0C6";
+  // wallet is asked to set it as its primary name (the reverse record only the wallet itself can write). The Reverse
+  // Registrar comes from the server, never from source.
   const setNameData = (name) => {
     const bytes = new TextEncoder().encode(name);
     const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
     const word = (n) => n.toString(16).padStart(64, "0");
     return "0xc47f0027" + word(32) + word(bytes.length) + hex.padEnd(Math.ceil(hex.length / 64) * 64 || 64, "0");
   };
-  async function setPrimary(name, addr) {
-    if (!window.ethereum) return "Your name is set. No wallet was found to set it as your primary name.";
+  async function setPrimary(name, addr, registrar) {
+    if (!window.ethereum || !registrar) return `${name} points at your wallet. Setting it as your primary name was skipped.`;
     try {
       await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0xaa36a7" }] });
-      await window.ethereum.request({ method: "eth_sendTransaction", params: [{ from: addr, to: REVERSE_REGISTRAR, data: setNameData(name) }] });
+      await window.ethereum.request({ method: "eth_sendTransaction", params: [{ from: addr, to: registrar, data: setNameData(name) }] });
       return `${name} is yours and is set as this wallet's primary name.`;
     } catch {
       return `${name} points at your wallet. Setting it as your primary name was skipped; it needs a little Sepolia ETH.`;
@@ -220,7 +220,7 @@
       const r = await api("/session/name", { method: "POST", body: JSON.stringify({ first }), signal: ctl.signal });
       const addr = who.address;
       enter({ label: r.who.label, name: r.who.name, address: r.who.address });
-      toast(await setPrimary(r.who.label, addr));
+      toast(await setPrimary(r.who.label, addr, r.reverseRegistrar));
     } catch (err) {
       hint.textContent = err.name === "AbortError" ? "Sepolia took too long to answer. You are still on your address; try again." : err.message;
     } finally {

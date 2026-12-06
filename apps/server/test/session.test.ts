@@ -51,7 +51,7 @@ describe("wallet sign-in", () => {
     const signature = await acct.signMessage({ message });
     expect(await checkWallet(acct.address, message, signature)).toBe(acct.address);
     expect(await checkWallet(acct.address, message.replace("Veyra", "Veyrа"), signature)).toBeNull();
-    expect(await checkWallet("0x0000000000000000000000000000000000000001", message, signature)).toBeNull();
+    expect(await checkWallet(privateKeyToAccount(generatePrivateKey()).address, message, signature)).toBeNull();
     const old = walletMessage(acct.address, Date.now() - 10 * 60_000);
     expect(await checkWallet(acct.address, old, await acct.signMessage({ message: old }))).toBeNull();
   });
