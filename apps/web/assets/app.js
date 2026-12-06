@@ -250,6 +250,8 @@
       const fresh = await api("/guest/pool").catch(() => ({ names: [] }));
       showPick(fresh.names, gtyped);
     });
+        const wanted = gtyped && `${gtyped}.veyra.eth`;
+        if (wanted && wanted !== r.claimed.name) toast(`You are ${r.claimed.name}. ${wanted} was not ready.`, "Mint it instead", () => { $("#gate").hidden = false; $("#app").hidden = true; startMint(); });
     $("#g-mint-go").addEventListener("click", async () => {
       if (!gmint) return;
       try {
@@ -333,6 +335,23 @@
     $$("[data-screen]").forEach((s) => (s.hidden = s.getAttribute("data-screen") !== v));
     window.scrollTo({ top: 0 });
     render();
+  // A short note that dismisses itself and blocks nothing, with at most one action.
+  let toastTimer = null;
+  function toast(text, action, onAction) {
+    let t = $("#toast");
+    if (!t) { t = el("div", "toast"); t.id = "toast"; t.setAttribute("role", "status"); document.body.append(t); }
+    t.replaceChildren(el("span", null, text));
+    if (action) {
+      const b = el("button", null, action);
+      b.type = "button";
+      b.addEventListener("click", () => { t.classList.toggle("on", false); onAction(); });
+      t.append(b);
+    }
+    requestAnimationFrame(() => t.classList.add("on"));
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.toggle("on", false), 8000);
+  }
+
   }
 
   async function refresh() {
