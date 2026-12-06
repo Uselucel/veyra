@@ -312,6 +312,7 @@ export async function topUp(target = env.GUEST_POOL, log: (s: string) => void = 
         else failed.push(`${n}: ${r?.error ?? r?.status}`);
       }
       // Each new name gets its set and its two settled gigs, one name at a time.
+      if (todo.some((n) => minted.includes(n))) await sleep(45_000);
       for (const n of todo) if (minted.includes(n)) await seedGuest(n, (s) => log(`${n} ${s}`)).catch(() => {});
     }
     return { ready: await readyCount(), minted, failed };
@@ -348,8 +349,12 @@ async function settleInTurn(gigs: GuestGig[], log: (s: string) => void) {
     const [row] = await q<{ state: string }>("select state from gigs where id = $1", [g.id]);
     if (!row || row.state === "completed") continue;
     try {
-      const id = await startRun(g.id);
-      const out = await waitSettled(id);
+      // A name minted a moment ago can still read as unset on the node the agent asks; wait and ask again.
+      let out = await waitSettled(await startRun(g.id));
+      for (let i = 0; i < 3 && out.status === "refused" && out.code === "ENS_UNRESOLVED"; i++) {
+        await sleep(20_000);
+        out = await waitSettled(await startRun(g.id));
+      }
       log(`${g.id}: ${out.status}`);
     } catch (e) {
       log(`${g.id}: ${e instanceof Error ? e.message : String(e)}`);
