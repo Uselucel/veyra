@@ -177,6 +177,15 @@ a.who[href]:hover{background:var(--hover)}
 .post{display:flex;gap:13px}
 .post .pav{width:40px;height:40px;border-radius:50%;flex:none;background:var(--white);display:flex;align-items:center;justify-content:center}
 .post .pav svg{width:20px;height:20px}
+.bmark{display:block;flex:none;border-radius:50%;object-fit:cover;background:var(--tile)}
+.bmark[width="38"],.bmark[width="40"],.bmark[width="44"],.bmark[width="48"]{border-radius:12px}
+/* Nav icon redraw, as Lucel: a 1600ms draw and a 1200ms calm pop, both 150ms after the pointer lands, once per hover. */
+@keyframes lc-draw{from{stroke-dasharray:120;stroke-dashoffset:120}to{stroke-dasharray:120;stroke-dashoffset:0}}
+@keyframes lc-icon-pop-calm{0%{transform:none}50%{transform:scale(1.03)}100%{transform:none}}
+@media(prefers-reduced-motion:no-preference){
+nav a:not([aria-current="page"]):hover svg{animation:lc-icon-pop-calm 1200ms ease-in-out 150ms 1}
+nav a:not([aria-current="page"]):hover svg :is(path,line,polyline,polygon,circle,rect,ellipse){animation:lc-draw 1600ms ease-in-out 150ms 1}
+}
 .post .h2{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .post .h2 b{font-size:14.5px}
 .post .h2 .h{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--fg-subtle)}
